@@ -73,13 +73,21 @@ test('explicitly canceling an offline recording does not restore it in the next 
   const app = await make(t, { store: {
     [PREFS]: JSON.stringify({ guideSeen: true, voiceEngine: 'local', voiceTodoMode: 'dict' })
   } });
+  app.w.localStorage.setItem('voice.draft', '上个版本留下的草稿');
   app.$('voice-btn').click();
   assert.equal(app.native.recording, true);
+  assert.equal(app.$('voice-edit').value, '');
   app.done(app.segment(1), '测试记录');
   app.$('voice-stop').click();
   app.stopped();
   assert.equal(app.$('voice-edit').value, '测试记录');
-  assert.equal(app.w.localStorage.getItem('voice.draft'), '测试记录');
+  assert.equal(app.w.localStorage.getItem('voice.draft'), null);
+  app.$('voice-clear').click();
+  assert.equal(app.$('voice-edit').value, '');
+  assert.equal(app.$('vc-voice-review'), null);
+  app.$('voice-clear').click();
+  assert.equal(app.$('voice-edit').value, '测试记录');
+  assert.equal(app.$('vc-voice-review').querySelector('pre').textContent, '测试记录');
   app.$('voice-cancel').click();
   assert.equal(app.w.localStorage.getItem('voice.draft'), null);
   app.$('voice-btn').click();
@@ -89,7 +97,10 @@ test('explicitly canceling an offline recording does not restore it in the next 
   assert.equal(app.$('voice-edit').value, '周末见面');
   assert.equal(app.$('vc-voice-review').querySelector('pre').textContent, '周末见面');
   assert.equal(app.w.__onNativeBack(), 'handled');
-  assert.equal(app.w.localStorage.getItem('voice.draft'), '周末见面');
+  assert.equal(app.$('voice-edit').value, '');
+  assert.equal(app.w.localStorage.getItem('voice.draft'), null);
+  app.$('voice-btn').click();
+  assert.equal(app.$('voice-edit').value, '');
 });
 
 function openGlossary(app) {
@@ -99,6 +110,17 @@ function openGlossary(app) {
   button('GitHub 共享词表').click();
   return { dialog, button };
 }
+
+test('the todo home opens the existing glossary and message tools directly', async (t) => {
+  const app = await make(t);
+  const home = app.$('panel-todos');
+  assert.ok(home.contains(app.$('todo-open-glossary')));
+  assert.ok(home.contains(app.$('open-message-workbench')));
+  assert.equal(home.querySelector('#todo-open-update'), null);
+  app.$('todo-open-glossary').click();
+  assert.ok(app.$('va-dialog').open);
+  assert.ok(app.$('settings-layer').classList.contains('is-hidden'));
+});
 
 test('archive shows the saved rule source and switching keeps the archive and shared cache intact', async (t) => {
   const app = await make(t);

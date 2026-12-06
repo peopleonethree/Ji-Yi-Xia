@@ -111,9 +111,6 @@ function applyCorrectionHooks() {
         nativeOnly: true
       }, cb);
     },`],
-    ['function openVoiceLayer(keep) {\n    if (!keep) {', `function openVoiceLayer(keep) {\n    if (!keep) {\n      if (global.VoiceCorrection) global.VoiceCorrection.reset('voice');`],
-    ['function closeVoiceLayer() {', `function closeVoiceLayer() {\n    if (global.VoiceCorrection) { global.VoiceCorrection.closeVoiceReview(); global.VoiceCorrection.reset('voice'); }`],
-    ["    if (!quiet) toast('已取消语音输入');", "    if (!quiet) {\n      clearVoiceDraft();\n      toast('已取消语音输入');\n    }"],
     [": undefined);\n  }\n\n  /** 识别失败 / 引擎不开放", ": undefined);\n    if (voiceText && global.VoiceCorrection) global.VoiceCorrection.showVoiceReview();\n  }\n\n  /** 识别失败 / 引擎不开放"],
     ['      absorbDictationText(text);', '      absorbDictationText(text, parsed && parsed.confidence);'],
     ['function absorbDictationText(text) {\n    text = panelSpokenText(text);',
@@ -155,7 +152,10 @@ function applyCorrectionHooks() {
     must(first >= 0 && script.indexOf(from, first + 1) < 0, `语音纠错挂钩未唯一命中：${from.slice(0, 70)}`);
     script = script.slice(0, first) + to + script.slice(first + from.length);
   }
-  out(name, toEol(script + '\n' + patch('voice-correction.js') + '\n' + patch('correction-ui.js'), '\r\n'));
+  const places = readFileSync(join(ROOT, 'data', 'place-lexicon.js'), 'utf8');
+  const transport = readFileSync(join(ROOT, 'data', 'transport-names.js'), 'utf8');
+  out(name, toEol([script, patch('voice-correction.js'), patch('correction-ui.js'),
+    places, transport, patch('place-extraction.js')].join('\n'), '\r\n'));
 }
 
 /* 静态资源：assets/ 是生成物、不入库，全新克隆里只有本脚本写出的那几个文件，
@@ -294,6 +294,18 @@ if (process.argv.includes('--base')) {
   out('index.html', html);
   if (!process.env.UI_NOJS) {
     applyApprovedWorkflow();
+    out(join('js', 'transport-metro.js'), readFileSync(join(ROOT, 'data', 'transport-metro.js')));
+    const page = readFileSync(join(ROOT, 'assets', 'index.html'), 'utf8')
+      .replace(/<script src="js\/app\.js(?=[?" ])/,
+        '<script src="js/transport-metro.js"></script>' + EOL + '  <script src="js/app.js')
+      .replace(/^[ \t]*<button[^\n]*id="open-message-workbench"[^\n]*\r?\n/m, '');
+    must(page.includes('<div id="todo-composer-scrim"'), '找不到首页快捷入口锚点');
+    out('index.html', page.replace(/^([ \t]*)<div id="todo-composer-scrim"/m, (_, indent) =>
+      indent + '<div class="todo-shortcuts" role="group" aria-label="常用功能">' + EOL +
+      '            <button type="button" id="open-message-workbench"><span aria-hidden="true">✉</span> 消息与联系人</button>' + EOL +
+      '            <button type="button" id="todo-open-glossary"><span aria-hidden="true">▤</span> 词库与纠错</button>' + EOL +
+      '          </div>' + EOL +
+      '          <div id="todo-composer-scrim"'));
     applyCorrectionHooks();
     execFileSync(process.execPath, ['--check', join(ROOT, 'assets', 'js', 'app.js')], { stdio: 'inherit' });
   }

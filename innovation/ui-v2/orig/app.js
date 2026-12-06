@@ -580,6 +580,7 @@
     return {
       id: String(row.id || ''),
       text: text,
+      place: typeof row.place === 'string' ? row.place : '',
       done: done,
       completedAt: completedAt,
       dueAt: isFinite(dueAt) && dueAt > 0 ? dueAt : null,
@@ -708,6 +709,9 @@
     chip.setAttribute('aria-haspopup', 'dialog');
     chip.setAttribute('aria-label', '设置提醒时间');
     chip.innerHTML = ICON_CLOCK;
+    var when = document.createElement('span');
+    when.className = 'timechip__when';
+    chip.appendChild(when);
     var label = document.createElement('span');
     label.className = 'timechip__text';
     chip.appendChild(label);
@@ -715,6 +719,7 @@
     var initial = describeCountdown(todo, Date.now());
     label.textContent = initial.text;
     field.setAttribute('data-tone', initial.tone);
+    syncTimeFieldLabel(field, chip, when, todo);
 
     chip.addEventListener('click', function () {
       openTimePopover({ kind: 'item', id: todo.id }, chip, todo.dueAt || null, todo.dueFuzzy || null);
@@ -735,6 +740,13 @@
     field.appendChild(chip);
     field.appendChild(clear);
     return field;
+  }
+
+  function syncTimeFieldLabel(field, chip, when, todo) {
+    field.setAttribute('data-has-reminder', String(!!todo.dueAt));
+    when.textContent = todo.dueAt && !todo.dueFuzzy ? dueTextOf(todo) : '';
+    show(when, !!when.textContent);
+    chip.setAttribute('aria-label', todo.dueAt ? '修改提醒时间，' + dueTextOf(todo) : '设置提醒时间');
   }
 
   function createItemElement(todo) {
@@ -780,6 +792,14 @@
     var meta = document.createElement('div');
     meta.className = 'todo__meta';
     meta.appendChild(buildTimeField(todo));
+    if (todo.place) {
+      var place = document.createElement('span');
+      place.className = 'todo__place';
+      place.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+      place.setAttribute('aria-label', '地点：' + todo.place);
+      place.appendChild(document.createTextNode(todo.place));
+      meta.appendChild(place);
+    }
 
     body.appendChild(row);
     body.appendChild(meta);
@@ -1111,6 +1131,8 @@
     if (!li) return;
     var clear = li.querySelector('.timefield__clear');
     if (clear) show(clear, !!todo.dueAt);
+    var field = li.querySelector('.timefield--item');
+    syncTimeFieldLabel(field, field.querySelector('.timechip'), field.querySelector('.timechip__when'), todo);
     paintCountdown(todo, Date.now());
   }
 
@@ -1687,7 +1709,7 @@
 
   /**
    * 新增一条待办。
-   * opts 只有语音助手会用：{ dueAt, extras, fromAssistant }
+   * opts 用于传入已解析的提醒，以及独立于手动新增栏的来源信息。
    *   dueAt / extras  助手已经解析好的时间，不再走新增栏那个手动胶囊
    *   fromAssistant   跳过「清空新增栏」这一步，别把用户正在打的草稿冲掉
    * 不传 opts 时行为和手输完全一致。
@@ -1734,13 +1756,14 @@
     var todo = {
       id: newId(),
       text: text,
+      place: o.place || '',
       done: false,
       dueAt: dueAt,
       dueFuzzy: dueAt === null ? null : dueFuzzy,
       reminded: [],
       extraTimes: extras,
       remindedExtra: [],
-      attachments: editingAttachments.slice(),
+      attachments: o.attachments || editingAttachments.slice(),
       messagePlan: global.MessageWorkbench ? global.MessageWorkbench.cleanPlan(o.messagePlan) : null,
       createdAt: now,
       updatedAt: now
@@ -3070,6 +3093,11 @@
   /** 弹层是否都关着；返回键/返回手势先关弹层 */
   function closeSheets() {
     var closed = false;
+    var updateReady = $('app-update-ready');
+    if (updateReady && updateReady.open) {
+      updateReady.close();
+      return true;
+    }
     /* 语音那一屏优先级最高：不管在听、在识别还是在改字，返回键都先关它 */
     if (el.voiceLayer && !el.voiceLayer.classList.contains('is-hidden')) {
       cancelVoice(true);
@@ -5787,7 +5815,7 @@
       else ms = n * 86400000;
       hits.push({
         at: ceilToMinute(now.getTime() + ms),
-        s: m.index, e: m.index + m[0].length, span: m[0]
+        s: m.index, e: m.index + m[0].length, span: m[0], exact: true
       });
     }
 
@@ -5862,7 +5890,8 @@
       if (hour > 23 || minute > 59) continue;
       clocks.push({
         s: m.index + (shorthand ? 2 : 0), sourceS:m.index, e: m.index + m[0].length,
-        hour: hour, minute: minute, span: m[0], explicitPeriod:!!period || /[:：]/.test(m[0])
+        hour: hour, minute: minute, span: m[0], explicitPeriod:!!period || /[:：]/.test(m[0]),
+        exact: /[:：]/.test(m[0]) ? /^\d{2}$/.test(m[3] || '') : (!!period || hour > 12 || hour === 0)
       });
     }
 
@@ -5925,7 +5954,8 @@
         var ck = clocks[best];
         if (ck.invalid) continue;
         var at = datedTime(dates[i],ck.hour,ck.minute,false);
-        hits.push({ at: at, s: dates[i].s, e: ck.e, span: src.slice(dates[i].s, ck.e) });
+        hits.push({ at: at, s: dates[i].s, e: ck.e, span: src.slice(dates[i].s, ck.e),
+          exact: ck.exact === true || (ck.digitStart !== undefined && ck.sourceS < ck.digitStart) });
       } else {
         /* 只有日期：默认上午 9 点 */
         hits.push({
@@ -5950,7 +5980,8 @@
         cand = new Date(tm.getFullYear(), tm.getMonth(), tm.getDate(),
           c.hour, c.minute, 0, 0).getTime();
       }
-      hits.push({ at: cand, s: c.s, e: c.e, span: c.span });
+      hits.push({ at: cand, s: c.s, e: c.e, span: c.span,
+        exact: c.exact === true || (c.digitStart !== undefined && c.sourceS < c.digitStart) });
     }
 
     /* 收尾：只要将来的时间，去重、排序、最多 4 条 */
@@ -5967,7 +5998,7 @@
     return out.slice(0, 4);
   }
 
-  var addDigits = null, addDigitApplying = false;
+  var addDigits = null;
   function clearAddDigits() {
     addDigits = null;
     show(el.addDigitFix,false);
@@ -5993,19 +6024,15 @@
   }
   function adoptAddDigits(undo) {
     var d = addDigits;
-    if (!d || !el.newTodo) return;
-    if (d.owner !== (state.user && state.user.key) || el.newTodo.value !== d.before) {
+    if (!d || !el.voiceEdit) return;
+    if (d.owner !== (state.user && state.user.key) || el.voiceEdit.value !== d.before) {
       clearAddDigits(); return;
     }
     var next = undo ? d.original : d.candidate;
-    el.newTodo.value = next; d.before = next; d.applied = !undo;
-    // Only digits changed: retain the exact reminder choices anchored to the utterance.
-    if (addTimeSuggestions) addTimeSuggestions.text = next.trim();
-    addDigitApplying = true;
-    try {el.newTodo.dispatchEvent(new global.Event('input',{bubbles:true}));}
-    finally {addDigitApplying = false;}
+    voiceText = el.voiceEdit.value = next;
+    d.before = next;
+    d.applied = !undo;
     paintAddDigits();
-    toast(undo ? '已恢复识别原文，提醒时间保持不变' : '数字已核对，点加号添加待办');
   }
 
   var addTimeSuggestions = null;
@@ -7307,14 +7334,16 @@
 
     if (!editing && el.voiceLive) el.voiceLive.textContent = voiceText;
     /* v4：听录/识别中，已确认的文字同步进大框显示 */
+    if (editing) voiceText = prepareAddVoiceDigits(voiceText);
+    else clearAddDigits();
     if (el.voiceEdit && el.voiceEdit.value !== voiceText) el.voiceEdit.value = voiceText;
+    syncVoiceClear();
   }
 
   function renderVoiceText() {
     if (el.voiceLive) el.voiceLive.textContent = voiceText;
     /* v4：听录中大框就是正文显示区（打字回写由 voiceEdit 的 input 监听完成） */
     if (el.voiceEdit && voiceState === 'listening') el.voiceEdit.value = voiceText;
-    saveVoiceDraft();
     show(el.voicePh, voiceState !== 'review' && voiceState !== 'typing' && !voiceText);
     /* 「存入待办」：听录中出了字就能直接放进去，不必等出稿 */
     /* 「＋待办」：v4.2 起常驻可见（空文时点击有 toast 提示） */
@@ -7369,44 +7398,72 @@
 
   /** 打开这一屏并开麦；识别器不可用时直接进打字态，入口永远有效。
       keep 为 true 时不清字（「继续说」从出稿态接着录，网页兜底路径用） */
-  /* ============ 草稿自动保存：误关浮层 / 杀掉 App 都不丢已识别文字 ============
-     存 localStorage（跟着 App 数据走）；存档/发送/存入待办时清掉，✕ 误触保留 */
-  var VOICE_DRAFT_KEY = 'voice.draft';
+  var voiceClearedText = '';
+  var voiceClearTimer = 0;
 
-  function saveVoiceDraft() {
-    try {
-      if (String(voiceText || '').trim()) {
-        global.localStorage.setItem(VOICE_DRAFT_KEY, String(voiceText));
-      } else {
-        global.localStorage.removeItem(VOICE_DRAFT_KEY);
-      }
-    } catch (err) { /* 存不上也不影响当次使用 */ }
+  function syncVoiceClear() {
+    if (!el.voiceClear) return;
+    var editing = voiceState === 'review' || voiceState === 'typing';
+    var undo = !!voiceClearedText;
+    el.voiceClearLabel.textContent = undo ? '撤销清除' : '清除文字';
+    el.voiceClearIcon.textContent = undo ? '↶' : '×';
+    show(el.voiceClear, editing);
+    el.voiceClear.disabled = !undo && !voiceTextNow();
   }
 
-  function loadVoiceDraft() {
-    try { return global.localStorage.getItem(VOICE_DRAFT_KEY) || ''; } catch (err) { return ''; }
+  function discardVoiceUndo() {
+    global.clearTimeout(voiceClearTimer);
+    voiceClearTimer = 0;
+    if (!voiceClearedText) return;
+    voiceClearedText = '';
+    if (global.VoiceCorrection) global.VoiceCorrection.reset('voice');
+    syncVoiceClear();
   }
 
-  function clearVoiceDraft() {
-    try { global.localStorage.removeItem(VOICE_DRAFT_KEY); } catch (err) { /* 忽略 */ }
+  function toggleVoiceClear() {
+    if (voiceState !== 'review' && voiceState !== 'typing') return;
+    if (voiceClearedText) {
+      global.clearTimeout(voiceClearTimer);
+      voiceText = voiceClearedText;
+      voiceClearedText = '';
+      voiceClearTimer = 0;
+      setVoiceState('review');
+      if (global.VoiceCorrection) global.VoiceCorrection.showVoiceReview();
+    } else if (voiceTextNow()) {
+      voiceClearedText = el.voiceEdit.value;
+      voiceText = '';
+      voiceResumeBase = '';
+      if (global.VoiceCorrection) global.VoiceCorrection.closeVoiceReview();
+      setVoiceState('typing', '文字已清除，可在 6 秒内撤销');
+      voiceClearTimer = global.setTimeout(discardVoiceUndo, 6000);
+    }
+  }
+
+  function resetVoiceInput() {
+    discardVoiceUndo();
+    clearAddDigits();
+    voiceText = '';
+    voiceResumeBase = '';
+    if (el.voiceEdit) el.voiceEdit.value = '';
+    if (el.voiceLive) el.voiceLive.textContent = '';
+    if (el.voiceDictTypeInput) el.voiceDictTypeInput.value = '';
+    if (global.VoiceCorrection) {
+      global.VoiceCorrection.closeVoiceReview();
+      global.VoiceCorrection.reset('voice');
+    }
+    // Discard drafts left by older builds.
+    try { global.localStorage.removeItem('voice.draft'); } catch (err) { /* 忽略 */ }
   }
 
   function openVoiceLayer(keep) {
     if (!keep) {
-      voiceText = '';
-      voiceResumeBase = '';
+      resetVoiceInput();
       voiceLastVoiceAt = 0;
       voiceRestartCount = 0;
       voiceEmptyRetries = 0;
       voiceLastRestartAt = 0;
       voiceLastFailAt = 0;
       clearVoiceSilenceTimer();
-      /* 恢复上次没存档的草稿（语音识别的文字来之不易） */
-      var draft = loadVoiceDraft();
-      if (draft) {
-        voiceText = isRadioNumberRun(draft) ? panelSpokenText(draft) : draft;
-        toast('已恢复上次未存档的内容');
-      }
     }
     if (el.voiceEdit) el.voiceEdit.value = '';
     if (el.voiceLive) el.voiceLive.textContent = '';
@@ -7604,6 +7661,7 @@
    */
   function resumeVoiceListening() {
     if (voiceState !== 'review' && voiceState !== 'typing') return;
+    discardVoiceUndo();
     /* 录音转写模式下「继续说」必须续录转写，不能错开系统识别器；
        keep=true：已转出的文字与没转完的段全都保留（共享草稿） */
     if (dict.mode) {
@@ -7661,21 +7719,78 @@
       return;
     }
     closeVoiceLayer();
-    clearVoiceDraft();   /* 文字已交出去，草稿不再恢复 */
     openAssistant();
     asstTurn(text, 'voice');
   }
 
-  /**
-   * 「存入待办」（加号按钮）：退出语音界面，把当前识别文字填进「新增待办」输入框。
-   * 不自动提交——用户还能看一眼、改字，再点待办栏的加号。
-   */
+  function voiceTodoTime(text, now) {
+    var scheduled = parseScheduledTodo(text, now);
+    var alternate = /^(?:到|至|或(?:者)?|还是|[～~—–-])/;
+    var approximate = /^(?:左右|上下|前后|前(?!往)|后|之前|之后|以后|以前|之间|以内)/;
+    if (scheduled && !alternate.test(scheduled.text) && !approximate.test(scheduled.text) &&
+        !parseTimeExpr(scheduled.text, now, true).some(function (hit) { return hit.exact; })) return scheduled;
+    if (/^在\s*[0-9０-９]{4}\s*时/.test(text)) return null;
+    var hits = parseTimeExpr(text, now, true);
+    if (hits.length !== 1 || !hits[0].exact) return null;
+    var hit = hits[0];
+    var before = text.slice(0, hit.s).trimEnd();
+    var after = text.slice(hit.e).trimStart();
+    if (alternate.test(after) || approximate.test(after) ||
+        /(?:约|大概|差不多|不早于|不晚于|截至|截止到|到|至|或(?:者)?|还是|[～~—–-])$/.test(before)) return null;
+    return { text: text, dueAt: hit.at };
+  }
+
+  function voiceTodoPlace(text) {
+    if (!global.TodoPlaceExtraction) return '';
+    if (!global.VoiceArchive || !global.VoiceCorrection) return global.TodoPlaceExtraction.extract(text);
+    var correction = global.VoiceCorrection;
+    var source = correction.getRuleSource();
+    var rules = source === 'shared' ? [] : global.VoiceArchive.load().entries;
+    if (source !== 'local') rules = rules.concat(correction.shared().rules);
+    var names = rules.filter(function (rule) {
+      return rule.enabled !== false && rule.kind === 'place' && rule.correct;
+    }).map(function (rule) { return rule.correct; });
+    return global.TodoPlaceExtraction.extract(text, names);
+  }
+
+  function offerVoiceTodoUndo(id) {
+    if (!el.toast) return;
+    toast('已加入今日待办');
+    var user = state.user && state.user.key;
+    var undo = document.createElement('button');
+    undo.type = 'button';
+    undo.id = 'voice-todo-undo';
+    undo.textContent = '撤销';
+    undo.addEventListener('click', function () {
+      if (state.user && state.user.key === user && findTodo(id)) {
+        removeTodosByIds([id], '已撤销添加');
+      }
+    });
+    el.toast.appendChild(undo);
+    global.clearTimeout(toastTimer);
+    toastTimer = global.setTimeout(function () {
+      undo.remove();
+      el.toast.classList.remove('is-show');
+    }, 6500);
+  }
+
+  /** 把语音结果直接保存为待办，手动新增栏继续保留原草稿。 */
   function sendVoiceToTodoInput() {
+    if (voiceState === 'idle' || voiceState === 'closing') return;
     var text = voiceTextNow();
     if (!text) {
       toast('还没听到内容，说一句或写一句都行');
       return;
     }
+    var reminder = voiceTodoTime(text, Date.now());
+    var dueAt = reminder && reminder.dueAt > Date.now() ? reminder.dueAt : null;
+    if (!addTodo(reminder ? reminder.text : text, {
+      dueAt: dueAt, place: voiceTodoPlace(text), attachments: [], fromAssistant: true
+    })) {
+      toast('待办保存失败，请重试');
+      return;
+    }
+    var todo = state.todos[state.todos.length - 1];
     if (voiceState === 'listening' || voiceState === 'stopping') {
       voiceState = 'closing';
       stopNativeVoice();
@@ -7683,15 +7798,8 @@
       clearVoiceSilenceTimer();
     }
     closeVoiceLayer();
-    clearVoiceDraft();   /* 已填入待办栏，草稿不再恢复 */
-    if (el.newTodo) {
-      el.newTodo.value = prepareAddVoiceDigits(text);
-      try {
-        el.newTodo.dispatchEvent(new global.Event('input', { bubbles: true }));
-      } catch (error) { /* 事件失败不影响填字 */ }
-      try { el.newTodo.focus(); } catch (error) { /* 忽略 */ }
-    }
-    toast('已填入新增待办，看一眼再点加号');
+    switchPanel('todos');
+    offerVoiceTodoUndo(todo.id);
   }
 
   /* ============================================== 录音转写（方案 1 增强版）
@@ -8208,7 +8316,6 @@
     var before = global.MemoService.list(memoUser()).length;
     var memo = global.MemoService.create(memoUser(), { body: text, sourceText: text });
     if (!memo) { toast('保存失败，检查存储空间'); return; }
-    clearVoiceDraft();   /* 已入笔记，草稿不再恢复 */
     /* 超过上限时最老的一条会被挤掉，这里不假装成功 */
     if (global.MemoService.list(memoUser()).length <= before) {
       setMemoHint('笔记已到 ' + global.MemoService.MAX_MEMOS + ' 条上限，最久没动的那条被挤掉了', 'bad');
@@ -8223,7 +8330,7 @@
     clearVoiceReviewTimer();
     showVoiceLayer(false);
     voiceState = 'idle';
-    voiceText = '';
+    resetVoiceInput();
     if (el.voiceToTodo) show(el.voiceToTodo, false);
   }
 
@@ -8261,8 +8368,7 @@
     clearVoiceSilenceTimer();
     clearDictWatchdog();
     showVoiceLayer(false);
-    voiceText = '';
-    voiceResumeBase = '';
+    resetVoiceInput();
     dict.pending = [];
     dict.busy = false;
     dict.recording = false;
@@ -9811,7 +9917,7 @@
           return '';
         }
         var text = voiceTextNow();
-        if (text) { closeVoiceLayer(); clearVoiceDraft(); }
+        if (text) closeVoiceLayer();
         return text;
       }
     });
@@ -9840,8 +9946,6 @@
     });
 
     el.newTodo.addEventListener('input', function () {
-      if (addDigits && addDigits.before !== el.newTodo.value) clearAddDigits();
-      if (addDigitApplying) return;
       if (el.addHint.textContent) setAddHint('');
       refreshAddTimeSuggestions();
     });
@@ -9987,11 +10091,14 @@
       });
     }
 
-    /* 改字：一边改一边记住，发送时用的是改后的内容 */
+    if (el.voiceClear) el.voiceClear.addEventListener('click', toggleVoiceClear);
+    /* 发送时使用当前编辑框的内容。 */
     if (el.voiceEdit) {
       el.voiceEdit.addEventListener('input', function () {
         voiceText = String(el.voiceEdit.value || '');
-        saveVoiceDraft();
+        if (addDigits && addDigits.before !== voiceText) clearAddDigits();
+        discardVoiceUndo();
+        syncVoiceClear();
       });
       el.voiceEdit.addEventListener('keydown', function (event) {
         /* 回车发送，Shift+回车换行 */
@@ -10418,6 +10525,11 @@
         openSettings();
       });
     }
+    var glossaryShortcut = $('todo-open-glossary');
+    if (glossaryShortcut) glossaryShortcut.addEventListener('click', function () {
+      var entry = $('open-voice-archive');
+      if (entry) entry.click();
+    });
     if (el.switchBtn) el.switchBtn.addEventListener('click', switchAccount);
     if (el.settingsClose) el.settingsClose.addEventListener('click', closeSettings);
     if (el.settingsLayer) {
@@ -10780,6 +10892,9 @@
     el.voiceSub = $('voice-sub');
     el.voicePh = $('voice-ph');
     el.voiceEdit = $('voice-edit');
+    el.voiceClear = $('voice-clear');
+    el.voiceClearIcon = $('voice-clear-icon');
+    el.voiceClearLabel = $('voice-clear-label');
     el.voiceTimer = $('voice-timer');
     el.voiceStop = $('voice-stop');
     el.voiceStopLabel = $('voice-stoplabel');

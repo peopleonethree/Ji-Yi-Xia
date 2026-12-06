@@ -4,6 +4,7 @@ import argparse
 from hashlib import file_digest
 from mmap import ACCESS_READ, mmap
 from pathlib import Path
+import re
 from struct import pack, pack_into, unpack_from
 import sys
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -16,17 +17,19 @@ from build_android_test import chunks, pack_pool, signed_metadata, string_pool
 BASE_HASH = 'c4904e3fe595d7b0f344b57bf811feaff73a08ae765e29d7583888ab66afda6b'
 UI11_HASH = 'e63ba2b08c757c43e78f06307aaca348525155b76152ab771453f0d53b341b98'
 UI12_HASH = '47d86d69a3fe2036523472a73f2c5644cef4a896203f12522c3dc2858e8f0b5e'
+UI13_HASH = '6a02292e30ddd154d6b00bdb82557439d37ae173e7b57b50b0d3f7682aaba5a7'
+PLACE_LAB_HASH = '74c4ecfdba85e411a2e9e3803ef2172da8d7ee3d071012abccbbae82ce66726d'
 BRAND = '记一下'
 COVER = 'brand/startup-cover.png'
 NATIVE_COVER = 'res/drawable-nodpi/splash_cover.png'
 
 
-def update_manifest(raw, previous_version, previous_code, version, code):
+def update_manifest(raw, previous_version, previous_code, version, code, label=BRAND):
     data = bytearray(raw)
     parts = list(chunks(data, 8))
     _, _, pool_offset, pool_length = parts[0]
     strings = string_pool(data, pool_offset)
-    assert strings.count(previous_version) == 1 and strings.count(BRAND) == 1
+    assert strings.count(previous_version) == 1 and strings.count(label) == 1
     names = strings.copy()
     names[names.index(previous_version)] = version
     updated = set()
@@ -43,7 +46,7 @@ def update_manifest(raw, previous_version, previous_code, version, code):
                 pack_into('<I', data, attribute + 16, code)
                 updated.add(name)
             if (node, name) == ('application', 'label'):
-                assert unpack_from('<I', data, attribute + 16)[0] == strings.index(BRAND)
+                assert unpack_from('<I', data, attribute + 16)[0] == strings.index(label)
                 updated.add(name)
     assert updated == {'versionCode', 'label'}
     result = data[:pool_offset] + pack_pool(names) + data[pool_offset + pool_length:]
@@ -88,6 +91,29 @@ def build(base, output, correction_preview=False, cover_only=False, correction_r
             replacements['assets/index.html'] = original.replace(old_cover, new_cover).encode()
         replacements['AndroidManifest.xml'] = update_manifest(archive.read('AndroidManifest.xml'), *versions)
     rewrite_apk(base, output, replacements, {'assets/' + name for name in new_assets})
+
+
+def build_voice_place_release(base, tested_lab, output):
+    """Copy the tested voice/todo assets onto the signed UI13 production baseline."""
+    for path, expected in ((base, UI13_HASH), (tested_lab, PLACE_LAB_HASH)):
+        with path.open('rb') as handle:
+            if file_digest(handle, 'sha256').hexdigest() != expected:
+                raise ValueError('Unexpected APK input for the voice and place release')
+    updater_section = re.compile(rb'<section class="llmupd" aria-labelledby="app-update-title">.*?</section>', re.S)
+    additions = {'assets/js/transport-metro.js'}
+    files = additions | {'assets/js/app.js', 'assets/styles.css', 'assets/js/guide-v2.js'}
+    with ZipFile(base) as formal, ZipFile(tested_lab) as lab:
+        formal_html = formal.read('assets/index.html')
+        lab_html = lab.read('assets/index.html')
+        settings = updater_section.findall(formal_html)
+        if len(settings) != 1 or len(updater_section.findall(lab_html)) != 1:
+            raise ValueError('Expected one application updater section in each input APK')
+        replacements = {name: lab.read(name) for name in files}
+        replacements['assets/index.html'] = updater_section.sub(lambda _: settings[0], lab_html)
+        replacements['AndroidManifest.xml'] = update_manifest(
+            formal.read('AndroidManifest.xml'), '1.0.68-ui13', 78, '1.0.68-ui14', 84
+        )
+    rewrite_apk(base, output, replacements, additions)
 
 
 def rewrite_apk(base, output, replacements, additions):
@@ -148,6 +174,10 @@ if __name__ == '__main__':
     modes.add_argument('--correction-preview', action='store_true')
     modes.add_argument('--cover-only', action='store_true')
     modes.add_argument('--correction-release', action='store_true')
+    modes.add_argument('--voice-place-lab', type=Path, help='Copy assets from the verified voice/place lab APK')
     args = parser.parse_args()
-    build(args.base, args.output, correction_preview=args.correction_preview, cover_only=args.cover_only,
-          correction_release=args.correction_release)
+    if args.voice_place_lab:
+        build_voice_place_release(args.base, args.voice_place_lab, args.output)
+    else:
+        build(args.base, args.output, correction_preview=args.correction_preview, cover_only=args.cover_only,
+              correction_release=args.correction_release)

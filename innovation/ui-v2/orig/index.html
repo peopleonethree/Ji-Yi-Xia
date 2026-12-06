@@ -223,15 +223,6 @@
             </span>
           </div>
           <p class="addbar__hint" id="add-hint" role="alert"></p>
-          <section class="time-suggestions is-hidden" id="add-digit-fix" aria-label="待办语音数字核对">
-            <p id="add-digit-raw"></p>
-            <p>疑似数字同音字，请核对候选；漏读或漏识别的数字需要手工补充。</p>
-            <div class="memo__tools">
-              <button type="button" class="btn btn--primary btn--sm" id="add-digit-adopt">按数字采用</button>
-              <button type="button" class="btn btn--ghost btn--sm is-hidden" id="add-digit-undo">恢复识别原文</button>
-              <button type="button" class="btn btn--ghost btn--sm" id="add-digit-dismiss">收起</button>
-            </div>
-          </section>
           <section class="time-suggestions is-hidden" id="add-time-suggestions" aria-label="识别到的提醒时间">
             <p role="status">识别到时间关键词，请选择提醒时间。仅日期按常用时刻建议；选好后点加号添加待办。</p>
             <div class="memo__tools" id="add-time-options"></div>
@@ -1198,6 +1189,22 @@
         <p class="vox__text is-hidden" id="voice-live"></p>
         <p class="vox__ph is-hidden" id="voice-ph">比如「明天下午三点给客户回电话」</p>
       </div>
+      <div class="vox__clear-row">
+        <button type="button" class="vox__more is-hidden" id="voice-clear">
+          <span id="voice-clear-icon" aria-hidden="true">×</span>
+          <span id="voice-clear-label">清除文字</span>
+        </button>
+      </div>
+
+      <section class="time-suggestions is-hidden" id="add-digit-fix" aria-label="待办语音数字核对">
+        <p id="add-digit-raw"></p>
+        <p>疑似数字同音字，请核对候选；漏读或漏识别的数字需要手工补充。</p>
+        <div class="memo__tools">
+          <button type="button" class="btn btn--primary btn--sm" id="add-digit-adopt">按数字采用</button>
+          <button type="button" class="btn btn--ghost btn--sm is-hidden" id="add-digit-undo">恢复识别原文</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="add-digit-dismiss">收起</button>
+        </div>
+      </section>
 
       <div class="vox__wave" id="voice-wave" aria-hidden="true"></div>
 
@@ -1213,7 +1220,7 @@
           <span>继续</span>
         </button>
         <button type="button" class="vox__alt" id="voice-to-memo">＋ 笔记</button>
-        <button type="button" class="vox__addtodo" id="voice-to-todo" aria-label="存入待办输入框">
+        <button type="button" class="vox__addtodo" id="voice-to-todo" aria-label="添加待办">
           <span class="vox__plus" aria-hidden="true">＋</span>
           <span>待办</span>
         </button>

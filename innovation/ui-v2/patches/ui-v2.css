@@ -527,6 +527,39 @@ html:root body :is(.todo, .arc) .timechip::after {
 }
 html:root body :is(.todo, .arc) .timefield[data-tone="idle"] .timechip { color: var(--muted); }
 html:root body :is(.todo, .arc) .timechip:hover { background: var(--bg); }
+html:root body .todo__meta {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+html:root body .todo .timefield[data-has-reminder="true"] .timechip {
+  margin-left: 0;
+  height: auto;
+  min-height: 28px;
+  gap: 5px;
+  color: #382773;
+  background: #eee8ff;
+}
+.todo .timechip__when:not(.is-hidden) + .timechip__text::before { content: "· "; }
+.todo__place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 4px 8px;
+  color: #1a513c;
+  background: #e3f5eb;
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+.todo__place svg { flex: none; }
+html:root[data-theme="dark"] body .todo .timefield[data-has-reminder="true"] .timechip {
+  color: #eee8ff;
+  background: #34275a;
+}
+html[data-theme="dark"] .todo__place {
+  color: #def8e8;
+  background: #223d34;
+}
 html:root body :is(.todo, .arc) .timefield__clear {
   width: 24px;
   height: 24px;
@@ -641,6 +674,19 @@ html:root body .confirm__title { font-size: var(--fs-17); line-height: 1.35; }
 html:root body .confirm__text { margin-top: 8px; font-size: var(--fs-13); line-height: 1.6; }
 html:root body .confirm__actions .btn { height: 44px; font-size: 15px; }
 html:root body .toast { border-radius: 12px; background: rgba(27, 32, 48, 0.94); font-size: var(--fs-13); padding: 10px 16px; }
+#voice-todo-undo {
+  pointer-events: auto;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  padding: 5px 8px;
+  margin-inline-start: 6px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#voice-todo-undo:focus-visible { outline: 2px solid currentColor; }
 
 /* --------------------------------------------------------------- 10. 消息提醒与词库（独立对话框）
    它原来自带一整套硬编码的咖啡棕色，不走主题变量，深色主题下是一整块米白。
@@ -726,4 +772,43 @@ html:root body #message-workbench .message-actions { padding-top: 4px; }
     transition: none;
     animation: none;
   }
+}
+.todo-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 0 12px;
+}
+.todo-shortcuts button {
+  padding: 6px 11px;
+  min-height: 38px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--brand-ink, inherit);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.todo-shortcuts button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.vox__clear-row {
+  display: flex;
+  justify-content: flex-end;
+}
+.vox__clear-row button:disabled {
+  opacity: .55;
+}
+#app-update-ready {
+  width: min(360px, calc(100vw - 36px));
+  padding: 18px;
+  border: 1px solid #92928f;
+  border-radius: 16px;
+  background: Canvas;
+  color: CanvasText;
+}
+#app-update-ready::backdrop {
+  background: #17171680;
 }

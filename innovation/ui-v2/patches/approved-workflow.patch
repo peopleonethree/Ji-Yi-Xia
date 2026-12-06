@@ -84,7 +84,7 @@
 -            <button type="button" class="optlink" id="open-message-workbench">消息提醒与词库</button>
                      </div>
            <p class="addbar__hint" id="add-hint" role="alert"></p>
-           <section class="time-suggestions is-hidden" id="add-digit-fix" aria-label="待办语音数字核对">
+           <section class="time-suggestions is-hidden" id="add-time-suggestions" aria-label="识别到的提醒时间">
 @@ -233,6 +249,7 @@
              </div>
            </section>
@@ -403,14 +403,6 @@
        '现在是 ' + stamp + '（星期' + '日一二三四五六'.charAt(now.getDay()) + '），时间一律按本地时间算。\n' +
        '只输出一个 JSON 对象，不要解释、不要代码块，字段如下：\n' +
        '{"action":"create|complete|delete|query|reply","text":"create 时的待办标题",' +
-@@ -7686,6 +7837,7 @@
-     clearVoiceDraft();   /* 已填入待办栏，草稿不再恢复 */
-     if (el.newTodo) {
-       el.newTodo.value = prepareAddVoiceDigits(text);
-+      openTodoComposer(true);
-       try {
-         el.newTodo.dispatchEvent(new global.Event('input', { bubbles: true }));
-       } catch (error) { /* 事件失败不影响填字 */ }
 @@ -9820,6 +9972,30 @@
  
      el.tabTodos.addEventListener('click', function () { switchPanel('todos'); });
