@@ -581,6 +581,9 @@
       id: String(row.id || ''),
       text: text,
       place: typeof row.place === 'string' ? row.place : '',
+      people: Array.isArray(row.people) ? row.people.filter(function (name) { return typeof name === 'string' && name.trim(); }).slice(0, 8) : [],
+      plannedDay: typeof row.plannedDay === 'number' && Number.isFinite(row.plannedDay) && row.plannedDay > 0 ? row.plannedDay : null,
+      sourceText: typeof row.sourceText === 'string' ? row.sourceText : '',
       done: done,
       completedAt: completedAt,
       dueAt: isFinite(dueAt) && dueAt > 0 ? dueAt : null,
@@ -749,6 +752,17 @@
     chip.setAttribute('aria-label', todo.dueAt ? '修改提醒时间，' + dueTextOf(todo) : '设置提醒时间');
   }
 
+  function plannedDayLabel(timestamp) {
+    var day = new Date(timestamp);
+    var now = new Date(Date.now());
+    var monday = -((now.getDay() + 6) % 7);
+    var weekday = '日一二三四五六'.charAt(day.getDay());
+    if (timestamp >= +dayStart(now, monday) && timestamp < +dayStart(now, monday + 7)) {
+      return '本周' + weekday;
+    }
+    return (day.getMonth() + 1) + '月' + day.getDate() + '日 周' + weekday;
+  }
+
   function createItemElement(todo) {
     var li = document.createElement('li');
     li.className = 'todo' + (todo.done ? ' is-done' : '');
@@ -792,6 +806,20 @@
     var meta = document.createElement('div');
     meta.className = 'todo__meta';
     meta.appendChild(buildTimeField(todo));
+    if (todo.plannedDay) {
+      var dateTag = document.createElement('span');
+      dateTag.className = 'todo__date';
+      dateTag.textContent = plannedDayLabel(todo.plannedDay);
+      dateTag.setAttribute('aria-label', '日期：' + dateTag.textContent);
+      show(dateTag, !todo.dueAt);
+      meta.appendChild(dateTag);
+    }
+    if (todo.people && todo.people.length) {
+      var peopleTag = document.createElement('span');
+      peopleTag.className = 'todo__people';
+      peopleTag.textContent = '人物 · ' + todo.people.join('、');
+      meta.appendChild(peopleTag);
+    }
     if (todo.place) {
       var place = document.createElement('span');
       place.className = 'todo__place';
@@ -1131,6 +1159,8 @@
     if (!li) return;
     var clear = li.querySelector('.timefield__clear');
     if (clear) show(clear, !!todo.dueAt);
+    var dateTag = li.querySelector('.todo__date');
+    if (dateTag) show(dateTag, !todo.dueAt);
     var field = li.querySelector('.timefield--item');
     syncTimeFieldLabel(field, field.querySelector('.timechip'), field.querySelector('.timechip__when'), todo);
     paintCountdown(todo, Date.now());
@@ -1715,13 +1745,18 @@
    * 不传 opts 时行为和手输完全一致。
    */
   function addTodo(rawText, opts) {
+    var todo = createTodoRecord(rawText, opts);
+    return !!todo && saveNewTodos([todo], !(opts && opts.fromAssistant));
+  }
+
+  function createTodoRecord(rawText, opts) {
     var text = String(rawText == null ? '' : rawText).trim();
     var o = opts || {};
 
     if (!text) {
       setAddHint('任务内容不能为空，请输入后再添加');
       if (el.newTodo) el.newTodo.focus();
-      return false;
+      return null;
     }
 
     var dueAt = o.dueAt !== undefined ? (o.dueAt === null ? null : Number(o.dueAt)) : readAddTime();
@@ -1734,11 +1769,11 @@
       if (dueFuzzy) {
         if (fuzzyEndAt({ dueAt: dueAt, dueFuzzy: dueFuzzy }) <= Date.now()) {
           setAddHint('这个时段已经过去了，换一个时间吧');
-          return false;
+          return null;
         }
       } else if (dueAt <= Date.now()) {
         setAddHint('提醒时间需要晚于当前时间，请重新选择');
-        return false;
+        return null;
       }
     }
 
@@ -1757,6 +1792,9 @@
       id: newId(),
       text: text,
       place: o.place || '',
+      people: o.people || [],
+      plannedDay: o.plannedDay || null,
+      sourceText: o.sourceText || '',
       done: false,
       dueAt: dueAt,
       dueFuzzy: dueAt === null ? null : dueFuzzy,
@@ -1769,9 +1807,12 @@
       updatedAt: now
     };
     if (dueAt !== null) markPastOffsets(todo, now);
+    return todo;
+  }
 
+  function saveNewTodos(todos, clearComposer) {
     var previous = state.todos.slice();
-    state.todos.push(todo);
+    state.todos.push.apply(state.todos, todos);
 
     if (!saveTodos()) {
       state.todos = previous;
@@ -1781,7 +1822,7 @@
 
     setAddHint('');
     /* 助手代劳的这条不是从新增栏提交的，草稿和暂存附件都留着 */
-    if (!o.fromAssistant) {
+    if (clearComposer) {
       resetAddTime();
       resetEditingAttachments();
     }
@@ -7723,11 +7764,19 @@
     asstTurn(text, 'voice');
   }
 
+  function voiceTodoRangeEnd(text, now) {
+    if (!text.startsWith('到')) return false;
+    var end = text.slice(1);
+    return parseTimeExpr(end, now, true).some(function (hit) {
+      return !end.slice(0, hit.s).trim();
+    });
+  }
   function voiceTodoTime(text, now) {
     var scheduled = parseScheduledTodo(text, now);
-    var alternate = /^(?:到|至|或(?:者)?|还是|[～~—–-])/;
+    var alternate = /^(?:至|或(?:者)?|还是|[～~—–-])/;
     var approximate = /^(?:左右|上下|前后|前(?!往)|后|之前|之后|以后|以前|之间|以内)/;
-    if (scheduled && !alternate.test(scheduled.text) && !approximate.test(scheduled.text) &&
+    if (scheduled && !alternate.test(scheduled.text) && !voiceTodoRangeEnd(scheduled.text, now) &&
+        !approximate.test(scheduled.text) &&
         !parseTimeExpr(scheduled.text, now, true).some(function (hit) { return hit.exact; })) return scheduled;
     if (/^在\s*[0-9０-９]{4}\s*时/.test(text)) return null;
     var hits = parseTimeExpr(text, now, true);
@@ -7735,35 +7784,159 @@
     var hit = hits[0];
     var before = text.slice(0, hit.s).trimEnd();
     var after = text.slice(hit.e).trimStart();
-    if (alternate.test(after) || approximate.test(after) ||
+    if (alternate.test(after) || approximate.test(after) || voiceTodoRangeEnd(after, now) ||
         /(?:约|大概|差不多|不早于|不晚于|截至|截止到|到|至|或(?:者)?|还是|[～~—–-])$/.test(before)) return null;
-    return { text: text, dueAt: hit.at };
+    return { text: text, dueAt: hit.at, start: hit.s, end: hit.e };
   }
 
-  function voiceTodoPlace(text) {
-    if (!global.TodoPlaceExtraction) return '';
-    if (!global.VoiceArchive || !global.VoiceCorrection) return global.TodoPlaceExtraction.extract(text);
+  function voiceTodoRuleNames(kind) {
+    if (!global.VoiceArchive || !global.VoiceCorrection) return [];
     var correction = global.VoiceCorrection;
     var source = correction.getRuleSource();
     var rules = source === 'shared' ? [] : global.VoiceArchive.load().entries;
     if (source !== 'local') rules = rules.concat(correction.shared().rules);
-    var names = rules.filter(function (rule) {
-      return rule.enabled !== false && rule.kind === 'place' && rule.correct;
+    return rules.filter(function (rule) {
+      return rule.enabled !== false && rule.kind === kind && rule.correct;
     }).map(function (rule) { return rule.correct; });
-    return global.TodoPlaceExtraction.extract(text, names);
   }
 
-  function offerVoiceTodoUndo(id) {
+  function voiceTodoPlace(text) {
+    return global.TodoPlaceExtraction ? global.TodoPlaceExtraction.extract(text, voiceTodoRuleNames('place')) : '';
+  }
+
+  var VOICE_TODO_ACTION = /^(?:开会|开个会|买|寄|取|拿|交|提交|发|给.+(?:打电话|回电话)|打电话|回电话|接|送|约|见|联系|通知|拜访|看望|找|陪|去|到|在|前往|抵达|参加|检查|办|预约|提醒|缴|付|还|存|洗|整理|准备|完成|写|改|打印|复印|领取|确认|出发|回家|做|吃|炒|煮|订|申请|核对|学习|跑步|锻炼|收拾|打扫|清理|看电影|登机|换乘)/;
+  var VOICE_TODO_PERSON = /^(?:欧阳|司马|上官|诸葛|夏侯|东方|皇甫|尉迟|公孙|慕容|[赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦许何吕施张孔曹严华金魏陶姜谢邹喻柏水窦章苏潘葛范彭郎鲁韦马苗方任袁柳鲍史唐费薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅齐康伍余顾孟黄萧尹姚邵汪毛宋庞熊舒屈项祝梁杜蓝闵席季贾路娄江童颜郭梅林钟徐邱骆高夏蔡田樊胡万丁包左石崔龚程邢裴陆翁叶黎刘龙白莫欧赖卓顾谭廖阮洪温龚谢])\p{Script=Han}{1,2}$/u;
+  var VOICE_TODO_INTRO = /^(?:请提醒我|提醒我|帮我记一下|记一下|记得|别忘了|我还要|我需要|我得|还要|要|需要)\s*[，,：:]?\s*/;
+  var VOICE_TODO_SPOKEN_DATE = /^(?:大后天|后天|明天|今天|今晚|明早|明晚|(?:下下|下|本|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}\s*月\s*\d{1,2}\s*[号日])/;
+
+  function voiceTodoPeople(value, known) {
+    var trim = value.trim().replace(/[。；！？.!?]+$/, '');
+    var parts = trim.split(/\s*(?:、|和|与|及)\s*/);
+    return parts.length <= 4 && parts.every(function (name) {
+      return known.has(name) || VOICE_TODO_PERSON.test(name);
+    }) ? parts : [];
+  }
+
+  function voiceTodoPeopleAtStart(text, known) {
+    var cue = /^(?:和|跟|与|给)\s*/.exec(text);
+    if (!cue) return { text: text, people: [] };
+    var rest = text.slice(cue[0].length);
+    for (var end = 2; end < Math.min(rest.length, 22); end++) {
+      var action = rest.slice(end).replace(/^[\s，,]+/, '').replace(/^一起\s*/, '');
+      if (!VOICE_TODO_ACTION.test(action)) continue;
+      var people = voiceTodoPeople(rest.slice(0, end), known);
+      if (people.length) return { text: action, people: people };
+    }
+    return { text: text, people: [] };
+  }
+
+  function voiceTodoPeopleAfterPlace(text, known) {
+    if (!/^(?:去|在|到|前往|抵达)/.test(text)) return null;
+    for (var cue of text.matchAll(/[和跟与]/g)) {
+      var prefix = text.slice(0, cue.index).trimEnd();
+      var detail = voiceTodoPeopleAtStart(text.slice(cue.index), known);
+      if (!detail.people.length || detail.people.some(function (name) {
+        return !known.has(name) && !!voiceTodoPlace('到' + name);
+      })) continue;
+      var place = voiceTodoPlace(prefix);
+      if (place && prefix.endsWith(place)) {
+        return { text: prefix + detail.text, people: detail.people, place: place };
+      }
+    }
+    return null;
+  }
+
+  function voiceTodoContext(text, now, known) {
+    var raw = text.replace(VOICE_TODO_INTRO, '');
+    var reminder = voiceTodoTime(raw, now);
+    var plannedDay = null;
+    var subject = raw;
+    if (reminder && reminder.text !== raw) subject = reminder.text;
+    else if (reminder && !raw.slice(0, reminder.start).trim()) subject = raw.slice(reminder.end);
+    else if (!reminder) {
+      var hits = parseTimeExpr(raw, now, true);
+      if (hits.length === 1 && hits[0].dateOnly && !raw.slice(0, hits[0].s).trim() &&
+          !/^\s*(?:或|还是|到|至|左右|之前|之后)/.test(raw.slice(hits[0].e))) {
+        plannedDay = +dayStart(new Date(hits[0].at), 0);
+        subject = raw.slice(hits[0].e);
+      }
+    }
+    subject = subject.replace(/^[\s，,、：:]+/, '').replace(VOICE_TODO_INTRO, '');
+    var detail = voiceTodoPeopleAtStart(subject, known);
+    if (!detail.people.length) detail = voiceTodoPeopleAfterPlace(subject, known) || detail;
+    var to = /^(.*)给([^给]+)$/.exec(detail.text);
+    if (to && VOICE_TODO_ACTION.test(to[1])) {
+      var recipients = voiceTodoPeople(to[2], known);
+      if (recipients.length) {
+        detail.text = to[1].trimEnd();
+        detail.people = detail.people.concat(recipients);
+      }
+    }
+    var direct = /^(联系|通知|拜访|看望|约见|见|陪|找)\s*(.+)$/.exec(detail.text);
+    if (direct) {
+      var contacts = voiceTodoPeople(direct[2], known);
+      if (contacts.length) {
+        detail.text = direct[1];
+        detail.people = detail.people.concat(contacts);
+      }
+    }
+    return {
+      text: detail.text.trim(), people: Array.from(new Set(detail.people)), place: detail.place,
+      dueAt: reminder && reminder.dueAt > now ? reminder.dueAt : null, plannedDay: plannedDay
+    };
+  }
+
+  function splitVoiceTodo(text, now, known) {
+    var cuts = /[，,。；;！？!?]\s*(?:另外|此外|还有|接着|然后|并且)?\s*|(?:另外|此外|还有|接着|然后|并且)\s*|(?=大后天|后天|明天|今天|今晚|明早|明晚|(?:下下|下|本|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}\s*月\s*\d{1,2}\s*[号日])/g;
+    var clauses = [];
+    var start = 0;
+    for (var mark of text.matchAll(cuts)) {
+      var before = text.slice(start, mark.index).trim();
+      if (!before || /(?:或|或者|还是|到|至|时间|改到|安排在|是|比如)$/.test(before)) continue;
+      var offset = mark.index + mark[0].length;
+      var rest = text.slice(offset).trimStart();
+      if (!rest || (!mark[0] && !VOICE_TODO_SPOKEN_DATE.test(rest))) continue;
+      var followingCut = rest.search(/[，,。；;！？!?]|另外|此外|还有|接着|然后|并且/);
+      var after = followingCut < 0 ? rest : rest.slice(0, followingCut);
+      var left = voiceTodoContext(before, now, known);
+      var right = voiceTodoContext(after, now, known);
+      if (!isVoiceTodoAction(before, left.text, now) || !isVoiceTodoAction(after, right.text, now)) continue;
+      if (/^[，,]\s*$/.test(mark[0]) && isVoiceTodoPurpose(left, right)) continue;
+      clauses.push(before);
+      start = offset;
+    }
+    clauses.push(text.slice(start).trim());
+    return clauses;
+  }
+  function isVoiceTodoAction(raw, subject, now) {
+    if (VOICE_TODO_ACTION.test(subject)) return true;
+    // 备选时刻或时间范围留在正文，只用紧随其后的动词判断是否为一件事。
+    var input = raw.replace(VOICE_TODO_INTRO, '');
+    var times = parseTimeExpr(input, now, true).sort(function (a, b) { return a.s - b.s; });
+    if (times.length < 2 || input.slice(0, times[0].s).trim() ||
+        !/^\s*(?:或(?:者)?|还是|到|至|[～~—–-])\s*$/.test(input.slice(times[0].e, times[1].s))) return false;
+    return VOICE_TODO_ACTION.test(input.slice(times[1].e).trimStart());
+  }
+  function isVoiceTodoPurpose(left, right) {
+    if (right.dueAt || right.plannedDay) return false;
+    if (left.people.length && /^(?:联系|通知|找)$/.test(left.text) &&
+        /^(?:确认|核对)/.test(right.text)) return true;
+    if (!/^(?:去|到|前往|抵达)/.test(left.text) || !/^(?:接|送|取|领取|拿)/.test(right.text)) return false;
+    var place = voiceTodoPlace(left.text);
+    return !!place && left.text.endsWith(place);
+  }
+
+  function offerVoiceTodoUndo(ids) {
     if (!el.toast) return;
-    toast('已加入今日待办');
+    toast(ids.length === 1 ? '已加入今日待办' : '已加入 ' + ids.length + ' 条待办');
     var user = state.user && state.user.key;
     var undo = document.createElement('button');
     undo.type = 'button';
     undo.id = 'voice-todo-undo';
     undo.textContent = '撤销';
     undo.addEventListener('click', function () {
-      if (state.user && state.user.key === user && findTodo(id)) {
-        removeTodosByIds([id], '已撤销添加');
+      if (state.user && state.user.key === user) {
+        removeTodosByIds(ids.filter(findTodo), '已撤销添加');
       }
     });
     el.toast.appendChild(undo);
@@ -7782,15 +7955,22 @@
       toast('还没听到内容，说一句或写一句都行');
       return;
     }
-    var reminder = voiceTodoTime(text, Date.now());
-    var dueAt = reminder && reminder.dueAt > Date.now() ? reminder.dueAt : null;
-    if (!addTodo(reminder ? reminder.text : text, {
-      dueAt: dueAt, place: voiceTodoPlace(text), attachments: [], fromAssistant: true
-    })) {
+    var now = Date.now();
+    var known = new Set(voiceTodoRuleNames('person'));
+    var clauses = splitVoiceTodo(text, now, known);
+    var multiple = clauses.length > 1;
+    var todos = clauses.map(function (clause) {
+      var detail = multiple ? voiceTodoContext(clause, now, known) : voiceTodoTime(clause, now) || {};
+      return createTodoRecord(detail.text || clause, {
+        dueAt: detail.dueAt && detail.dueAt > Date.now() ? detail.dueAt : null,
+        place: detail.place || voiceTodoPlace(clause), people: detail.people, plannedDay: detail.plannedDay,
+        sourceText: multiple ? clause : '', attachments: []
+      });
+    });
+    if (todos.some(function (todo) { return !todo; }) || !saveNewTodos(todos, false)) {
       toast('待办保存失败，请重试');
       return;
     }
-    var todo = state.todos[state.todos.length - 1];
     if (voiceState === 'listening' || voiceState === 'stopping') {
       voiceState = 'closing';
       stopNativeVoice();
@@ -7799,7 +7979,7 @@
     }
     closeVoiceLayer();
     switchPanel('todos');
-    offerVoiceTodoUndo(todo.id);
+    offerVoiceTodoUndo(todos.map(function (todo) { return todo.id; }));
   }
 
   /* ============================================== 录音转写（方案 1 增强版）

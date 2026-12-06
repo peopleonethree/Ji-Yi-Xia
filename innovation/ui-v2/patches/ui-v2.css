@@ -552,6 +552,14 @@ html:root body .todo .timefield[data-has-reminder="true"] .timechip {
   overflow-wrap: anywhere;
 }
 .todo__place svg { flex: none; }
+.todo__date, .todo__people {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
 html:root[data-theme="dark"] body .todo .timefield[data-has-reminder="true"] .timechip {
   color: #eee8ff;
   background: #34275a;
