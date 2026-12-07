@@ -4,9 +4,9 @@
 
 随手记语音、写笔记、设提醒。「今日待办」是应用里的日程和清单入口。
 
-## 宣传视频（30 秒）
+## 功能介绍视频（55 秒）
 
-https://github.com/peopleonethree/Ji-Yi-Xia/raw/main/docs/promo-30s.mp4
+[播放《记一下》55 秒功能介绍](https://github.com/peopleonethree/Ji-Yi-Xia/raw/refs/heads/main/docs/promo-55s.mp4)
 
 ## 它能做什么
 
