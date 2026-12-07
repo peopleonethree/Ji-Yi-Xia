@@ -6,7 +6,9 @@
 
 ## 功能介绍视频（55 秒）
 
-[播放《记一下》55 秒功能介绍](https://github.com/peopleonethree/Ji-Yi-Xia/raw/refs/heads/main/docs/promo-55s.mp4)
+https://github.com/user-attachments/assets/872f8e7d-3219-4ec2-9613-38067ea9061e
+
+[下载 MP4](https://github.com/peopleonethree/Ji-Yi-Xia/raw/refs/heads/main/docs/promo-55s.mp4)
 
 ## 它能做什么
 
