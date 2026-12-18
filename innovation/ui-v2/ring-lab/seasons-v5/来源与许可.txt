@@ -1,0 +1,127 @@
+﻿记一下 · 自然铃声 V5　原许可按编号对应。铃声版额外节选、调节响度与音量包络。
+01-晨鸠轻唤　珠颈斑鸠　1.29 秒　-20.0 LUFS　完整版 -3.6 dB
+02-杜鹃四声　四声杜鹃　1.21 秒　-20.0 LUFS　完整版 -1.7 dB
+03-布谷报春　布谷鸟　0.99 秒　-19.0 LUFS　完整版 -0.5 dB
+04-夜莺小调　夜莺　1.57 秒　-21.0 LUFS　完整版 -1.8 dB
+05-冬林鸟语　冬鹪鹩　1.36 秒　-22.0 LUFS　完整版 +0.7 dB
+06-草间弹弦　蝈蝈属鸣虫　1.15 秒　-22.0 LUFS　完整版 +1.4 dB
+07-篱下秋声　蟋蟀　1.14 秒　-22.5 LUFS　完整版 +3.4 dB
+08-盛夏蝉歌　黑蚱蝉　1.35 秒　-24.0 LUFS　完整版 +4.5 dB
+09-蟪蛄晚唱　蟪蛄　1.59 秒　-23.8 LUFS　完整版 +5.0 dB
+10-雨后蛙鼓　雨后蛙鸣　0.95 秒　-19.0 LUFS　完整版 -0.8 dB
+11-叶上雨珠　雨落树叶　1.29 秒　-21.1 LUFS　完整版 +2.6 dB
+12-秋叶随风　秋风卷落叶　1.31 秒　-22.0 LUFS　完整版 +1.3 dB
+13-树影沙沙　树叶沙沙　1.61 秒　-21.5 LUFS　完整版 +0.9 dB
+14-浪花拍岸　海浪拍岸　1.83 秒　-20.0 LUFS　完整版 +0.8 dB
+15-檐下听雨　屋檐落雨　1.39 秒　-21.0 LUFS　完整版 +1.6 dB
+16-风过麦浪　风过麦浪　1.64 秒　-22.0 LUFS　完整版 +0.6 dB
+17-松涛入谷　松林风声　1.77 秒　-21.5 LUFS　完整版 +1.6 dB
+18-清溪绕石　小溪潺潺　1.57 秒　-21.0 LUFS　完整版 +2.1 dB
+19-林间细雨　林间细雨　1.72 秒　-22.3 LUFS　完整版 +3.0 dB
+20-流水轻吟　流水轻淌　1.65 秒　-21.5 LUFS　完整版 +1.9 dB
+V4 在原实录选段上重新滤波、均衡和调节响度，部分录音使用频谱降噪。V3 对照做了响度匹配。
+记一下 · 自然录音 V3
+各曲独立沿用对应来源的许可。处理包括节选、转换为 48 kHz、音量匹配、淡入淡出，降噪版另有滤波及部分频谱降噪。Freesound 使用公开高质量预览，编号18来自 Blanket 所收录的 gluckose 实录。
+
+01-珠颈斑鸠　56.45–59.40 s
+Spilopelia chinensis - Spotted Dove XC497557.mp3 · Peter Russell
+https://xeno-canto.org/497557
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+https://commons.wikimedia.org/wiki/File:Spilopelia_chinensis_-_Spotted_Dove_XC497557.mp3
+
+02-四声杜鹃　2.87–4.79 s
+IndianCuckoo.ogg · L. Shyamal
+https://commons.wikimedia.org/wiki/File:IndianCuckoo.ogg
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+
+03-布谷鸟　4.68–7.63 s
+Cuculus canorus - Common Cuckoo XC554785.mp3 · Benoît Van Hecke
+https://commons.wikimedia.org/wiki/File:Cuculus_canorus_-_Common_Cuckoo_XC554785.mp3
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+04-夜莺　4.18–7.81 s
+Luscinia megarhynchos - Common Nightingale XC546171.mp3 · Benoît Van Hecke
+https://xeno-canto.org/546171
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+https://commons.wikimedia.org/wiki/File:Luscinia_megarhynchos_-_Common_Nightingale_XC546171.mp3
+
+05-冬鹪鹩　3.37–10.12 s
+Winter Wren XC142584 · Jonathon Jongsma
+https://xeno-canto.org/142584
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+https://commons.wikimedia.org/wiki/File:Troglodytes_hiemalis_-_Winter_Wren_XC142584.ogg
+
+06-蝈蝈属鸣虫　8.00–11.80 s
+Gampsocleis buergeri · (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY)
+https://www.inaturalist.org/observations/380521899
+cc-by https://creativecommons.org/licenses/by/4.0/
+
+07-蟋蟀　1.60–4.80 s
+Field cricket unedited.ogg · Thatcher
+https://commons.wikimedia.org/wiki/File:Field_cricket_unedited.ogg
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+
+08-黑蚱蝉　0.31–5.19 s
+Cryptotympana atrata · (c) MIMI, some rights reserved (CC BY)
+https://www.inaturalist.org/observations/369403775
+cc-by https://creativecommons.org/licenses/by/4.0/
+
+09-蟪蛄　20.68–26.05 s
+Planopleura kaempferi · iNaturalist 381897867 · CC0
+https://www.inaturalist.org/observations/381897867
+cc0 https://creativecommons.org/publicdomain/zero/1.0/
+
+10-雨后蛙鸣　6.63–10.27 s
+Frog croaking after rain, Kerala.wav · Vis M
+https://commons.wikimedia.org/wiki/File:Frog_croaking_after_rain,_Kerala.wav
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+11-雨落树叶　6.00–11.24 s
+Freesound - Rain on leaves by SamsterBirdies · SamsterBirdies
+https://freesound.org/people/SamsterBirdies/sounds/584272/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+12-秋风卷落叶　6.87–12.51 s
+Freesound - Autumn wind and dry leaves.wav by Stek59 · Stek59
+https://freesound.org/people/Stek59/sounds/457318/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+13-树叶沙沙　14.25–20.75 s
+Freesound - Leaves rustling by George_Papargyris · George Papargyris
+https://freesound.org/people/George_Papargyris/sounds/836548/
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+14-海浪拍岸　6.88–13.78 s
+Sea waves.wav · Ganesh Mohan T
+https://commons.wikimedia.org/wiki/File:Sea_waves.wav
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+15-屋檐落雨　13.67–19.47 s
+Freesound - RAIN_Rainwater Pours From The Eaves Of The Roof.Light Rain.Summer.City Yard 1_EM by newlocknew · newlocknew
+https://freesound.org/people/newlocknew/sounds/754962/
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+16-风过麦浪　25.45–32.15 s
+Freesound - Wheat in the Wind by bdvictor · bdvictor
+https://freesound.org/people/bdvictor/sounds/240914/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+17-松林风声　13.50–21.90 s
+Wind in Swedish pine forest at 25 mps.ogg · W.carter
+https://commons.wikimedia.org/wiki/File:Wind_in_Swedish_pine_forest_at_25_mps.ogg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+18-小溪潺潺　117.00–125.30 s
+stream via Blanket · gluckose
+https://freesound.org/people/gluckose/sounds/333987/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+19-林间细雨　60.00–68.50 s
+Freesound - ATMO IT STARTS RAINING IN THE FOREST.wav by Malte007 · Malte007
+https://freesound.org/people/Malte007/sounds/641871/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+20-流水轻淌　4.26–12.56 s
+Flowing-water-100019.ogg · Fg2
+https://commons.wikimedia.org/wiki/File:Flowing-water-100019.ogg
+Public domain 
