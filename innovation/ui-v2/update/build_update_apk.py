@@ -17,6 +17,7 @@ from build_release_apk import rewrite_apk, update_manifest
 
 BASE_SHA = 'd3e6ede66a0969208fe6fca260622a557e5ac77a6f46a99f35f6fb4f58b1ba83'
 PRODUCTION_BASE_SHA = 'bbd31d0e2cc59f4a083146eda16e5a4bf5c511ede693c4d90b70bfc17e5c55f8'
+LAB8_BASE_SHA = '143533dbe985e61428976aa505de7b338cd4eef4b7c470a0a961b6ac7c15e5b5'
 OLD_PACKAGE = 'com.todaytodo.lab'
 TEST_PACKAGE = 'com.todaytodo.updatelab'
 
@@ -56,6 +57,34 @@ def resources(raw):
     return data
 
 
+def allow_package_installs(raw):
+    parts = list(chunks(raw, 8))
+    _, _, pool, size = parts[0]
+    names = string_pool(raw, pool)
+    permission = 'android.permission.REQUEST_INSTALL_PACKAGES'
+    if permission in names:
+        return raw
+    internet = names.index('android.permission.INTERNET')
+    for i, (kind, _, offset, length) in enumerate(parts):
+        if kind != 0x0102 or names[struct.unpack_from('<I', raw, offset + 20)[0]] != 'uses-permission':
+            continue
+        start, width, count = struct.unpack_from('<HHH', raw, offset + 24)
+        attr = offset + 16 + start
+        if count != 1 or width != 20 or struct.unpack_from('<I', raw, attr + 16)[0] != internet:
+            continue
+        end_kind, _, end, end_length = parts[i + 1]
+        if end_kind != 0x0103 or end != offset + length:
+            raise ValueError('Unexpected permission node')
+        node = bytearray(raw[offset:end + end_length])
+        struct.pack_into('<I', node, attr - offset + 8, len(names))
+        struct.pack_into('<I', node, attr - offset + 16, len(names))
+        result = bytearray(raw[:pool] + pack_pool([*names, permission])
+                           + raw[pool + size:offset] + node + raw[offset:])
+        struct.pack_into('<I', result, 4, len(result))
+        return result
+    raise ValueError('Could not add package installation permission')
+
+
 def settings(raw):
     html = raw.decode('utf-8')
     first_row = '      <div class="setrow">\n        <span class="setrow__main">\n          <span class="setrow__label">到点响铃'
@@ -66,7 +95,7 @@ def settings(raw):
 
 
 def build(args):
-    expected_hash = PRODUCTION_BASE_SHA if args.production else BASE_SHA
+    expected_hash = LAB8_BASE_SHA if args.experience_lab else PRODUCTION_BASE_SHA if args.production else BASE_SHA
     with args.base.open('rb') as handle:
         if file_digest(handle, 'sha256').hexdigest() != expected_hash:
             raise ValueError('Unexpected base APK for the selected channel')
@@ -102,13 +131,27 @@ def build(args):
                             '--output', dex, *sorted(compiled.rglob('*.class'))], check=True)
 
         with ThreadPoolExecutor(max_workers=2) as workers:
-            jobs = [workers.submit(assemble_bridge), workers.submit(compile_updater)]
+            jobs = [workers.submit(compile_updater)]
+            if not args.experience_lab:
+                jobs.append(workers.submit(assemble_bridge))
             for job in jobs:
                 job.result()
 
-        additions = {'classes5.dex': (dex / 'classes.dex').read_bytes(),
-                     'assets/js/app-updates.js': (ROOT / 'settings.js').read_bytes()}
+        updater = {'classes5.dex': (dex / 'classes.dex').read_bytes(),
+                   'assets/js/app-updates.js': (ROOT / 'settings.js').read_bytes()}
         raw_manifest = base.read('AndroidManifest.xml')
+        if args.experience_lab:
+            assets = ROOT.parent / 'assets'
+            replacements = {
+                'AndroidManifest.xml': allow_package_installs(update_manifest(
+                    raw_manifest, '1.0.68-ui12', 78, '1.0.68-lab10', 80, '记一下 · 功能测试'
+                )),
+                'assets/index.html': settings((assets / 'index.html').read_bytes()),
+                **{'assets/' + name: (assets / name).read_bytes()
+                   for name in ('styles.css', 'js/app.js', 'js/guide-v2.js')},
+            }
+            rewrite_apk(args.base, args.output, replacements | updater, set())
+            return
         replacements = {'classes.dex': (stage / 'bridge.dex').read_bytes(),
                         'assets/index.html': settings(base.read('assets/index.html'))}
         if args.production:
@@ -116,12 +159,15 @@ def build(args):
         else:
             replacements['AndroidManifest.xml'] = manifest(raw_manifest)
             replacements['resources.arsc'] = resources(base.read('resources.arsc'))
-        rewrite_apk(args.base, args.output, replacements | additions, set(additions))
+        replacements['AndroidManifest.xml'] = allow_package_installs(replacements['AndroidManifest.xml'])
+        rewrite_apk(args.base, args.output, replacements | updater, set(updater))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('base', 'output', 'java', 'apktool', 'android', 'json', 'build-tools'):
         parser.add_argument('--' + field, required=True, type=Path)
-    parser.add_argument('--production', action='store_true', help='Use the verified formal UI11 cover APK as the base')
+    channel = parser.add_mutually_exclusive_group()
+    channel.add_argument('--production', action='store_true', help='Use the verified formal UI11 cover APK as the base')
+    channel.add_argument('--experience-lab', action='store_true', help='Build the feature-test APK from the signed lab8 base')
     build(parser.parse_args())
