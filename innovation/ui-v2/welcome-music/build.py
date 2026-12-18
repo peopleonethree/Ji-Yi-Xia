@@ -49,9 +49,23 @@ guide=z.read('assets/js/guide-v2.js').decode().replace('从 GitHub 检查正式�
 assert '立即安装' not in guide
 music=Path(sys.argv[2]).read_bytes()
 assert len(music)==52992044 and music[:4]==b'RIFF'
+# The lab24 base still carries optional import controls removed by cleanup-legacy.js.
+# Keep this variant's desktop audio and imported call history intact.
+workbench=z.read('assets/js/message-workbench.js').decode().replace('\r\n','\n')
+workbench=sub(workbench,"        owner = key;\n","")
+workbench=sub(workbench,"'message-recording-draft:v1:' + owner, ''","'message-recording-draft:v1:' + key, ''")
+workbench=sub(workbench,"'word-search', 'word-names-text'","'word-search'")
+workbench=sub(workbench,"        words = readWords(api.store, owner);","""        var paste = $('word-names-text');
+        if (paste) paste.value = '';
+        words = readWords(api.store, key);""")
+workbench=sub(workbench,"api.store.read(directoryKey(), {})","api.store.read('message-directory:v1:' + key, {})")
+workbench=sub(workbench,"        showAudio();\n      }\n      return true;", "        showAudio();\n        owner = key;\n      }\n      return true;")
+workbench=sub(workbench,"      $(id).addEventListener('change', function(event) {","      if (!$(id)) return;\n      $(id).addEventListener('change', function(event) {")
+workbench=sub(workbench,"    $('word-import-names').addEventListener", "    if ($('word-import-names') && $('word-names-text')) $('word-import-names').addEventListener")
+workbench=sub(workbench,"      $('word-names-text').value = '';", "      if ($('word-names-text')) $('word-names-text').value = '';")
 app_dex=dex(update/'AppUpdates.java',update/'ReleaseInfo.java',src/'WelcomeMusic.java')
 assert b'WelcomeMusic' in app_dex
-rewrite_apk(base,Path('unsigned.apk'),{'AndroidManifest.xml':manifest,'classes.dex':zipfile.ZipFile('rebuilt.apk').read('classes.dex'),'classes5.dex':app_dex,'classes6.dex':dex(rings/'LabRings.java',rings/'RingHub.java'),'assets/index.html':html.encode(),'assets/js/app-updates.js':(update/'settings.js').read_bytes(),'assets/js/guide-v2.js':guide.encode(),'assets/guizhou-v9/1.wav':music},{'assets/guizhou-v9/1.wav'})
+rewrite_apk(base,Path('unsigned.apk'),{'AndroidManifest.xml':manifest,'classes.dex':zipfile.ZipFile('rebuilt.apk').read('classes.dex'),'classes5.dex':app_dex,'classes6.dex':dex(rings/'LabRings.java',rings/'RingHub.java'),'assets/index.html':html.encode(),'assets/js/message-workbench.js':workbench.encode(),'assets/js/app-updates.js':(update/'settings.js').read_bytes(),'assets/js/guide-v2.js':guide.encode(),'assets/guizhou-v9/1.wav':music},{'assets/guizhou-v9/1.wav'})
 run(bt/'zipalign.exe','-f','-P','16','4','unsigned.apk','aligned.apk')
 apk='Ji-Yi-Xia-'+version.split('-',1)[1]+'.apk'
 run(bt/'apksigner.bat','sign','--ks',Path.home()/'.android/debug.keystore','--ks-pass','pass:android','--out',apk,'aligned.apk')
