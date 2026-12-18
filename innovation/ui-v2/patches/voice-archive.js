@@ -129,43 +129,59 @@
     return out;
   }
 
-  function load() {
-    if (saveData) return normalizeData(saveData);
-    var api = storageApi();
-    var raw = api ? api.read(KEY, null) : memory;
-    return normalizeData(raw);
+  // 旧版全局档案没有所有者信息。保留原键，不把私人词条交给下一位登录者。
+  function archiveKey() {
+    if (!global.AppAuth) return doc ? '' : KEY + ':test';
+    var user = global.AppAuth.currentUser();
+    return user && user.key ? KEY + ':' + user.key : '';
   }
 
-  function persist(data) {
+  function load() {
+    var key = archiveKey();
+    if (!key) return emptyData();
+    if (saveData && saveKey === key) return normalizeData(saveData);
+    var api = storageApi();
+    return normalizeData(api ? api.read(key, null) : memory && memory[key]);
+  }
+
+  function writeArchive(key, data) {
+    if (!key) return false;
     data.updatedAt = Date.now();
     var api = storageApi();
-    if (api && api.write(KEY, data) !== true) return false;
-    if (!api) memory = data;
-    if (saveTimer) global.clearTimeout(saveTimer);
-    saveTimer = 0;
-    saveData = null;
+    if (api) return api.write(key, data) === true;
+    if (!memory) memory = Object.create(null);
+    memory[key] = data;
     return true;
   }
 
-  var saveTimer = 0;
-  var saveData = null;
-  function saveSoon(data) {
-    saveData = data;
-    if (saveTimer) global.clearTimeout(saveTimer);
-    saveTimer = global.setTimeout(function () {
-      saveTimer = 0;
-      persist(saveData);
-      saveData = null;
-    }, 400);
+  function persist(data) {
+    var key = archiveKey();
+    if (!writeArchive(key, data)) return false;
+    if (saveKey === key) clearPendingSave();
+    return true;
   }
 
-  /* 防抖期间页面被切后台 / 关掉，不能把最后 400ms 的改动弄丢 */
-  function flushPendingSave() {
-    if (!saveTimer) return;
-    global.clearTimeout(saveTimer);
+  var saveTimer = 0, saveData = null, saveKey = '';
+  function clearPendingSave() {
+    if (saveTimer) global.clearTimeout(saveTimer);
     saveTimer = 0;
-    if (saveData) persist(saveData);
     saveData = null;
+    saveKey = '';
+  }
+
+  function saveSoon(data) {
+    var key = archiveKey();
+    if (!key) return;
+    if (saveKey && saveKey !== key) flushPendingSave();
+    clearPendingSave();
+    saveKey = key;
+    saveData = data;
+    saveTimer = global.setTimeout(flushPendingSave, 400);
+  }
+
+  function flushPendingSave() {
+    if (saveData) writeArchive(saveKey, saveData);
+    clearPendingSave();
   }
 
   function byId(data, id) {
@@ -475,15 +491,24 @@
       var parts = line.split(/[|｜]/);
       var correct = str(parts[0], LIMITS.correct);
       if (!correct) continue;
-      var wrong = [];
-      if (parts.length > 1) {
-        var rest = parts.slice(1).join('|').split(/[、，,；;]/);
-        for (var j = 0; j < rest.length; j++) {
-          var item = str(rest[j], LIMITS.wrongItem);
-          if (item && item !== correct && wrong.indexOf(item) < 0) wrong.push(item);
+      var entry = { correct: correct, wrong: [], kind: guessKind(correct), source: 'import' };
+      var fields = { '场景':'scene', '口音':'accent', '备注':'note' };
+      var lastField = '';
+      parts.slice(1).forEach(function (part) {
+        var meta = /^\s*(场景|口音|备注)\s*[:：](.*)$/.exec(part);
+        if (meta) {
+          lastField = fields[meta[1]];
+          entry[lastField] = str(meta[2], LIMITS[lastField]);
+        } else if (lastField) {
+          entry[lastField] = str(entry[lastField] + '|' + part, LIMITS[lastField]);
+        } else {
+          part.split(/[、，,；;]/).forEach(function (value) {
+            var item = str(value, LIMITS.wrongItem);
+            if (item && item !== correct && entry.wrong.indexOf(item) < 0) entry.wrong.push(item);
+          });
         }
-      }
-      out.push({ correct: correct, wrong: wrong, kind: guessKind(correct), source: 'import' });
+      });
+      out.push(entry);
     }
     return out;
   }
@@ -505,9 +530,9 @@
         kind: KIND_LABEL[item.kind] ? item.kind : guessKind(item.correct),
         correct: item.correct,
         wrong: (item.wrong || []).slice(0, LIMITS.wrongCount),
-        scene: '',
-        accent: '',
-        note: '',
+        scene: str(item.scene, LIMITS.scene),
+        accent: str(item.accent, LIMITS.accent),
+        note: str(item.note, LIMITS.note),
         enabled: true,
         hits: 0,
         lastHitAt: 0,
@@ -1315,6 +1340,10 @@
     closeForm();
     $(DLG_ID + '-detail').classList.add('is-hidden');
     $(DLG_ID + '-status').textContent = '';
+    var storage = storageApi();
+    if (storage && storage.read(KEY, null) && !load().entries.length) {
+      $(DLG_ID + '-status').textContent = '旧版档案已在本机保留，归属未确认，未自动导入。';
+    }
     var auto = $(DLG_ID + '-auto');
     if (auto) auto.checked = load().settings.auto !== false;
     var bulk = $(DLG_ID + '-bulk');
@@ -1336,6 +1365,34 @@
     var height = viewport ? Math.min(global.innerHeight, viewport.height) : global.innerHeight;
     dlg.style.setProperty('--va-height', Math.max(0, height - 16) + 'px');
     dlg.style.setProperty('--va-top', ((viewport ? viewport.offsetTop : 0) + 8) + 'px');
+  }
+
+  function accountChanged(event) {
+    if (event.detail && saveKey === KEY + ':' + event.detail) clearPendingSave();
+    else flushPendingSave();
+    if (event.detail && memory) delete memory[KEY + ':' + event.detail];
+    pending.applied = [];
+    pending.base = '';
+    pendingDelete.id = '';
+    global.clearTimeout(pendingDelete.timer);
+    state.editingId = '';
+    hideBar();
+    hideLearnCard();
+    if (global.VoiceCorrection) {
+      global.VoiceCorrection.reset('voice');
+      global.VoiceCorrection.reset('memo');
+    }
+    var dlg = $(DLG_ID);
+    if (!dlg) return;
+    if (dlg.open && dlg.close) dlg.close();
+    else dlg.removeAttribute('open');
+    dlg.querySelectorAll('textarea,input:not([type=checkbox])').forEach(function (el) { el.value = ''; });
+    dlg.querySelectorAll('.vc-archive-panel, .va-detail, .va-try-out').forEach(function (el) { el.replaceChildren(); });
+    ['-list','-meta','-status'].forEach(function (suffix) {
+      var node = $(DLG_ID + suffix);
+      if (node) node.textContent = '';
+    });
+    syncCount();
   }
 
   function mount() {
@@ -1409,7 +1466,7 @@
 
   /* 测试与调试用的公开接口：引擎是纯函数，单测直接调，不必起 DOM */
   global.VoiceArchive = {
-    key: KEY,
+    get key() { return archiveKey(); },
     kinds: KINDS,
     load: load,
     correct: correct,
@@ -1424,6 +1481,7 @@
 
   if (!doc) return;   /* 无 DOM 环境（Node 单测）就只导出引擎 */
 
+  global.addEventListener('today-account-change', accountChanged);
   if (doc.readyState === 'loading') {
     doc.addEventListener('DOMContentLoaded', mount);
   } else {

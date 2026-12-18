@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
 
-process.env.APP_ASSETS_DIR = path.join(__dirname, '..', 'assets');
+process.env.APP_ASSETS_DIR ||= path.join(__dirname, '..', 'assets');
 const { make, PREFS } = require('../../lab1/tests/app-env.cjs');
 
 function seed(app) {
-  app.w.AppStorage.write('voiceArchive', { settings: { auto: true }, entries: [
+  app.w.AppStorage.write(app.w.VoiceArchive.key, { settings: { auto: true }, entries: [
     { id: 'fixture', kind: 'place', correct: '青岛', wrong: ['清岛'], enabled: true }
   ] });
 }
@@ -147,13 +147,13 @@ test('archive shows the saved rule source and switching keeps the archive and sh
   const { button } = openGlossary(app);
   core.syncPublic({ schemaVersion: 1, rules: [{ kind: 'place', correct: '北京', wrong: ['北经'] }] }, '粘贴导入');
   button('返回档案').click();
-  const savedArchive = JSON.stringify(app.w.AppStorage.read('voiceArchive'));
+  const savedArchive = JSON.stringify(app.w.AppStorage.read(app.w.VoiceArchive.key));
   const savedGlossary = JSON.stringify(app.w.AppStorage.read('voiceCorrectionShared'));
   switchTo('shared');
   assert.equal(core.getRuleSource(), 'shared');
   assert.match(status.textContent, /已保存.*只用 GitHub 共享词库/);
   assert.doesNotMatch(status.textContent, /没有可用的共享词条/);
-  assert.equal(JSON.stringify(app.w.AppStorage.read('voiceArchive')), savedArchive);
+  assert.equal(JSON.stringify(app.w.AppStorage.read(app.w.VoiceArchive.key)), savedArchive);
   assert.equal(JSON.stringify(app.w.AppStorage.read('voiceCorrectionShared')), savedGlossary);
 
   const reopened = await make(t, { store: app.backing });

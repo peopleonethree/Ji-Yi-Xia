@@ -62,7 +62,7 @@
   }
 
   function record(input) {
-    if (!input || !input.userId || typeof input.raw !== 'string' || typeof input.corrected !== 'string' ||
+    if (!input || !input.userId || (global.AppAuth && input.userId !== userId()) || typeof input.raw !== 'string' || typeof input.corrected !== 'string' ||
         !input.raw.trim() || !input.corrected.trim() || input.raw === input.corrected ||
         SOURCES.indexOf(input.source) === -1 || ['automatic', 'manual'].indexOf(input.trigger) === -1) return null;
     var event = {
@@ -153,7 +153,7 @@
     var hasFullList = Array.isArray(cache.publicRules);
     // 旧缓存只存下了当时无冲突的规则，下一次同步即可补齐。
     var resolved = hasFullList ? resolvePublic(cache.publicRules, local) :
-      resolvePublic(cache.rules || [], local, cache.conflicts);
+      resolvePublic(cache.rules || [], local);
     return Object.assign({ source: cache.source, syncedAt: cache.syncedAt }, resolved);
   }
 
@@ -201,7 +201,7 @@
   global.VoiceCorrection = {
     applyExact: applyExact,
     record: record,
-    history: function (account) { return account ? read(HISTORY + ':' + account, []) : []; },
+    history: function (account) { return account && (!global.AppAuth || account === userId()) ? read(HISTORY + ':' + account, []) : []; },
     exportPublic: exportPublic,
     mergePublic: mergePublic,
     currentUser: userId,

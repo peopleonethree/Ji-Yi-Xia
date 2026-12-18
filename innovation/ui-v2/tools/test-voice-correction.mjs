@@ -74,16 +74,15 @@ test('the phone import sample reports each conflicting alias once with all candi
   assert.equal(core.receive('QAClod QADupe', 'voice', 'voice-realtime'), 'QALocal QALocal');
 });
 
-test('legacy cached conflict rows retain all candidates without counting an alias twice', () => {
+test('legacy conflict alternatives with unverified ownership are not exposed', () => {
   const { window, core } = fixtures();
   window.VoiceArchive = { load: () => ({ entries: [] }) };
   window.AppStorage.write('voiceCorrectionShared', { rules: [], conflicts: [
     { alias: 'QADupe', proposed: 'QAOne', alternatives: ['QAOne', 'QATwo'] },
     { alias: 'QADupe', proposed: 'QATwo', alternatives: ['QAOne', 'QATwo', 'QAThree'] }
   ] });
-  assert.deepEqual(core.shared().conflicts.map(({ alias, alternatives }) => [alias, alternatives]), [
-    ['QADupe', ['QAOne', 'QATwo', 'QAThree']]
-  ]);
+  assert.deepEqual(core.shared().conflicts, []);
+  assert.equal(window.AppStorage.read('voiceCorrectionShared').conflicts.length, 2);
 });
 
 test('automatic records keep the actual engine confidence and manual recording still works with auto off', () => {
@@ -191,7 +190,7 @@ test('rule source persists through reload and failed writes keep the previous se
   assert.equal(fixtures(new Map([['voiceCorrectionRuleSource', 'old-unknown']])).core.getRuleSource(), 'both');
 });
 
-test('legacy archive and shared cache remain usable across reload and account change', () => {
+test('unowned archive is quarantined; only shared rules cross accounts', () => {
   const storageSource = readFileSync(new URL('../../../voice-session-fix-20261026/assets/js/storage.js', import.meta.url), 'utf8');
   const archiveSource = readFileSync(new URL('../patches/voice-archive.js', import.meta.url), 'utf8');
   const disk = new Map();
@@ -205,6 +204,8 @@ test('legacy archive and shared cache remain usable across reload and account ch
   const oldArchive = { v: 1, entries: [{ id: 'old-local', correct: '青岛', wrong: ['清岛'], note: '私人备注' }] };
   first.AppStorage.write('voiceArchive', oldArchive);
   first.AppStorage.write('voiceCorrectionShared', { source: 'old', rules: [{ id: 'old-shared', kind: 'place', correct: '西门', wrong: ['西蒙'] }], conflicts: [] });
+  assert.equal(first.VoiceArchive.load().entries.length, 0);
+  first.AppStorage.write(first.VoiceArchive.key, oldArchive);
   assert.equal(first.VoiceCorrection.receive('清岛西蒙', 'voice', 'voice-realtime'), '青岛西门');
   assert.deepEqual(first.AppStorage.read('voiceArchive'), oldArchive);
   const restarted = launch('a');
@@ -213,6 +214,7 @@ test('legacy archive and shared cache remain usable across reload and account ch
   assert.equal(restarted.VoiceCorrection.history(restarted.VoiceCorrection.currentUser())[0].raw, '清岛西蒙');
   const switched = launch('b');
   assert.deepEqual(switched.VoiceCorrection.history(switched.VoiceCorrection.currentUser()), []);
-  assert.equal(switched.VoiceCorrection.receive('清岛西蒙', 'voice', 'voice-realtime'), '青岛西门');
-  assert.equal(switched.VoiceCorrection.history('a').length, 1);
+  assert.equal(switched.VoiceArchive.load().entries.length, 0);
+  assert.equal(switched.VoiceCorrection.receive('清岛西蒙', 'voice', 'voice-realtime'), '清岛西门');
+  assert.equal(switched.VoiceCorrection.history('a').length, 0);
 });

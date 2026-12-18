@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
 
-process.env.APP_ASSETS_DIR = path.join(__dirname, '../assets');
+process.env.APP_ASSETS_DIR ||= path.join(__dirname, '../assets');
 const { make } = require('../../lab1/tests/app-env.cjs');
 
 function recognize(app, text) {
@@ -77,7 +77,7 @@ test('one click stores a timed task, preserves the separate draft and can undo t
   const app = await make(t);
   const { $, w } = app;
   w.Date.now = () => +new Date(2026, 11, 6, 11);
-  w.AppStorage.write('voiceArchive', { settings: { auto: false }, entries: [
+  w.AppStorage.write(app.w.VoiceArchive.key, { settings: { auto: false }, entries: [
     { id: 'place1', kind: 'place', correct: '青岛', wrong: ['清岛'], enabled: true }
   ] });
   const synced = [];

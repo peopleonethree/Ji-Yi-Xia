@@ -7871,6 +7871,14 @@
       }
     }
     var detail = voiceTodoPeopleAtStart(subject, known);
+    var escort = /^陪(.{2,4}?)(去|到|前往)(.+)$/.exec(subject);
+    if (escort) {
+      var companions = voiceTodoPeople(escort[1], known);
+      if (companions.length) {
+        detail.people = companions;
+        detail.place = voiceTodoPlace(escort[2] + escort[3]);
+      }
+    }
     if (!detail.people.length) detail = voiceTodoPeopleAfterPlace(subject, known) || detail;
     var to = /^(.*)给([^给]+)$/.exec(detail.text);
     if (to && VOICE_TODO_ACTION.test(to[1])) {
@@ -7878,6 +7886,21 @@
       if (recipients.length) {
         detail.text = to[1].trimEnd();
         detail.people = detail.people.concat(recipients);
+      }
+    }
+    // 接人和联系目的保留在正文，只提取动作之后的姓名。
+    if (!detail.people.length) {
+      var pickup = /^(.*?)(接|联系|通知|拜访|看望|陪)([^，,。！？!?]+)(?:[，,。！？!?]|$)/.exec(subject);
+      if (pickup) {
+        var prefix = pickup[1].replace(/[，,、\s]+$/, '');
+        var destination = prefix && voiceTodoPlace(prefix);
+        var target = pickup[3].trim();
+        // “包”也是姓，排除常见取件、接线等非人名宾语。
+        if ((!prefix || (destination && prefix.endsWith(destination))) &&
+            !/^(?:电话|电话线|人|快递|包裹|包袱|包子|文件|资料|同事|孩子|朋友|客户|父母|老师|家人|家属|家长|家里人|学生|机票|机|车)$/.test(target)) {
+          var names = voiceTodoPeople(target, known);
+          if (names.length && (pickup[2] === '接' || /[，,]/.test(subject))) detail.people = names;
+        }
       }
     }
     var direct = /^(联系|通知|拜访|看望|约见|见|陪|找)\s*(.+)$/.exec(detail.text);
@@ -7968,22 +7991,25 @@
     var clauses = splitVoiceTodo(text, now, known);
     var multiple = clauses.length > 1;
     var todos = clauses.map(function (clause) {
-      var detail = multiple ? voiceTodoContext(clause, now, known) : voiceTodoTime(clause, now);
-      if (!detail) {
+      var detail = voiceTodoContext(clause, now, known);
+      if (!multiple && !detail.plannedDay && !detail.people.length) {
+        // 单条带具体时刻仍保留原有正文；非标准句不丢字。
+        detail = voiceTodoTime(clause, now) || {};
+      }
+      if (!multiple && !detail.dueAt && !detail.plannedDay) {
         // 后半句无法安全拆出时保留原文，但明确属于前半句的提醒仍然有效。
         var join = /(?:[，,。；;]\s*)?(?:另外|此外|还有|接着|然后|并且)\s*[，,：:]?\s*/.exec(clause);
         if (join && VOICE_TODO_SPOKEN_DATE.test(clause.slice(join.index + join[0].length))) {
           var first = voiceTodoContext(clause.slice(0, join.index), now, known);
           if (first.dueAt && isVoiceTodoAction(clause.slice(0, join.index), first.text, now)) {
-            detail = { dueAt: first.dueAt };
+            detail.dueAt = first.dueAt;
           }
         }
-        detail = detail || {};
       }
       return createTodoRecord(detail.text || clause, {
         dueAt: detail.dueAt && detail.dueAt > Date.now() ? detail.dueAt : null,
         place: detail.place || voiceTodoPlace(clause), people: detail.people, plannedDay: detail.plannedDay,
-        sourceText: multiple ? clause : '', attachments: []
+        sourceText: multiple || detail.people?.length || detail.plannedDay ? clause : '', attachments: []
       });
     });
     if (todos.some(function (todo) { return !todo; }) || !saveNewTodos(todos, false)) {
@@ -11633,6 +11659,15 @@
     return {text:text.join(''),candidate:ambiguous ? candidate.join('') : null};
   }
   function spokenNumericClause(raw) {
+    // 只对明确的数量提示给候选；复用下方数位解析，不改口语或逐位号码。
+    var quantity = /^(.*数量(?:为|是)?[：:\s]*)([零〇一二两兩三四五六七八九十百千万亿]+)(\s*)$/.exec(raw);
+    if (quantity && /[十百千万亿]/.test(quantity[2])) {
+      var parsed = spokenNumericClause(quantity[2].replace(/兩/g, '两'));
+      if (/^\d+$/.test(parsed.text) && Number.isSafeInteger(Number(parsed.text))) {
+        return {text: raw, candidate: quantity[1] + parsed.text + quantity[3]};
+      }
+      return {text:raw};
+    }
     // R8 can produce traditional characters and spaces between spoken digits.
     // A number label gives even a single homophone an explicit numeric context.
     var labelled = /^(.*(?:手机号码|手机号|电话号码|号码|编号|验证码|尾号|数字)(?:为|是)?[：:\s]*)([0-9零〇洞动動一幺么二两兩三四五六七拐八九勾钩鉤沟溝]+(?:[ \t]+[0-9零〇洞动動一幺么二两兩三四五六七拐八九勾钩鉤沟溝]+)*)(\s*)$/.exec(raw);

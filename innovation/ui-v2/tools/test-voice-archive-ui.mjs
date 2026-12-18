@@ -85,7 +85,7 @@ try {
       id: 'va_seed_' + correct, kind: 'person', correct, wrong: [], scene: '', accent: '', note: '',
       enabled: true, hits: 0, lastHitAt: 0, source: 'manual', createdAt: now, updatedAt: now
     });
-    localStorage.setItem('today-todo:v1:voiceArchive', JSON.stringify({
+    localStorage.setItem('today-todo:v1:' + window.VoiceArchive.key, JSON.stringify({
       v: 1, settings: { auto: true }, updatedAt: now,
       entries: [entry('李娜'), entry('欧阳明宇')]
     }));
@@ -112,12 +112,12 @@ try {
   if (process.env.VA_DEBUG) {
     console.log('[dbg] probe =', await evaluate(api.cdp, `window.__probe.join(' ; ')`),
       '| dlg.open =', await evaluate(api.cdp, `document.getElementById('va-dialog').open`),
-      '| ls =', await evaluate(api.cdp, `(localStorage.getItem('today-todo:v1:voiceArchive')||'(null)').slice(0,80)`),
+      '| ls =', await evaluate(api.cdp, `(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)||'(null)').slice(0,80)`),
       '| errors =', api.errors.join(' | ') || '(无)');
   }
 
   const seeded = await evaluate(api.cdp, `(() => {
-    const d = JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive') || 'null');
+    const d = JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key) || 'null');
     return d ? { n: d.entries.length, kinds: d.entries.map(e => e.kind), names: d.entries.map(e => e.correct) } : null;
   })()`);
   eq('播种 2 条已读取', seeded && seeded.n, 2);
@@ -146,7 +146,7 @@ try {
   await waitSaved();
 
   const saved = await evaluate(api.cdp, `(() => {
-    const d = JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive'));
+    const d = JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key));
     const e = d.entries.find(x => x.correct === '毕设实物');
     return e ? { kind: e.kind, wrong: e.wrong, scene: e.scene, accent: e.accent, note: e.note, enabled: e.enabled, source: e.source } : null;
   })()`);
@@ -188,7 +188,7 @@ try {
   })()`);
   await waitSaved();
   eq('停用后落盘 enabled=false', await evaluate(api.cdp, `(() => {
-    const d = JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive'));
+    const d = JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key));
     return d.entries.find(x => x.correct === '毕设实物').enabled;
   })()`), false);
   eq('停用条目引擎不命中', await evaluate(api.cdp, `window.VoiceArchive.correct('带避设实物去').text`), '带避设实物去');
@@ -228,11 +228,11 @@ try {
   await tapInView('#va-dialog [data-bulk-run]');
   await waitSaved();
   eq('批量导入新增 3 条（含纯数字）', await evaluate(api.cdp, `(() => {
-    const d = JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive'));
+    const d = JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key));
     return d.entries.filter(e => e.correct === '楚星云' || e.correct === '答辩教室' || (e.correct === '123' && e.kind === 'number')).length;
   })()`), 3);
   eq('批量导入不残留序号', await evaluate(api.cdp, `(() => {
-    const d = JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive'));
+    const d = JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key));
     return d.entries.some(e => e.correct === '楚星云') && d.entries.some(e => e.correct === '答辩教室');
   })()`), true);
 
@@ -244,7 +244,7 @@ try {
     return true;
   })()`);
   await waitSaved();
-  eq('关闭开关落盘', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).settings.auto`), false);
+  eq('关闭开关落盘', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).settings.auto`), false);
   eq('关闭后引擎不再改写', await evaluate(api.cdp, `window.VoiceArchive.correct('带避设实物去').text`), '带避设实物去');
   await evaluate(api.cdp, `(() => {
     const c = document.getElementById(${JSON.stringify(ID('auto'))});
@@ -263,14 +263,14 @@ try {
     return btn.textContent;
   })()`);
   eq('第一次点删除变确认', delState, '确认删除');
-  eq('第一次点不真删', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).entries.some(e => e.correct === '答辩教室')`), true);
+  eq('第一次点不真删', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).entries.some(e => e.correct === '答辩教室')`), true);
   await evaluate(api.cdp, `(() => {
     const item = [...document.querySelectorAll('#va-dialog .va-item')].find(el => el.querySelector('.va-word').textContent === '答辩教室');
     item.querySelector('button[data-act="del"]').click();
     return true;
   })()`);
   await waitSaved();
-  eq('第二次点真删', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).entries.some(e => e.correct === '答辩教室')`), false);
+  eq('第二次点真删', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).entries.some(e => e.correct === '答辩教室')`), false);
 
   // 关闭重开
   await tapInView('#va-dialog [data-close]');
@@ -331,7 +331,7 @@ try {
   await api.type('键盘小屏测试词');
   await tapInView('#va-dialog [data-save]');
   await waitSaved();
-  eq('键盘压缩视口下真触摸保存成功', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).entries.some(e => e.correct === '键盘小屏测试词')`), true);
+  eq('键盘压缩视口下真触摸保存成功', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).entries.some(e => e.correct === '键盘小屏测试词')`), true);
 
   await tapInView('#va-dialog [data-new]');
   await sleep(150);
@@ -351,7 +351,7 @@ try {
     await sleep(180);
   }
   await waitSaved();
-  eq('小屏测试数据已清理', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).entries.some(e => e.correct === '键盘小屏测试词')`), false);
+  eq('小屏测试数据已清理', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).entries.some(e => e.correct === '键盘小屏测试词')`), false);
 
   await tapInView('#va-dialog [data-new]');
   await evaluate(api.cdp, `(() => {
@@ -362,7 +362,7 @@ try {
     document.getElementById('va-dialog-note').value = '保留前导零';
   })()`);
   await tapInView('#va-dialog [data-save]');
-  eq('数字条目和场景已落盘', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:voiceArchive')).entries.some(e => e.correct === '00110' && e.kind === 'number' && e.scene === '口述编号')`), true);
+  eq('数字条目和场景已落盘', await evaluate(api.cdp, `JSON.parse(localStorage.getItem('today-todo:v1:' + window.VoiceArchive.key)).entries.some(e => e.correct === '00110' && e.kind === 'number' && e.scene === '口述编号')`), true);
   await evaluate(api.cdp, `[...document.querySelectorAll('#va-dialog .va-item')].find(e => e.querySelector('.va-word').textContent === '00110').querySelector('[data-act="view"]').click()`);
   eq('只读详情显示完整信息', await evaluate(api.cdp, `['00110','数字','洞洞幺幺洞','口述编号','零读作洞','保留前导零'].every(text => document.getElementById('va-dialog-detail').textContent.includes(text))`), true);
   await tapInView('#va-dialog [data-detail-close]');

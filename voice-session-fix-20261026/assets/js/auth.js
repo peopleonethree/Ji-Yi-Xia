@@ -140,13 +140,19 @@
     return users && typeof users === 'object' ? users : {};
   }
 
+  function sessionChanged(removed) {
+    if (global.dispatchEvent && global.CustomEvent) {
+      global.dispatchEvent(new global.CustomEvent('today-account-change', { detail: removed || '' }));
+    }
+  }
+
   function saveSession(key, name) {
     var ok = Store.write(SESSION_KEY, {
       key: key,
       name: name,
       signedInAt: Date.now()
     });
-    if (ok) Store.write('lastName', name);
+    if (ok) { Store.write('lastName', name); sessionChanged(); }
     return ok;
   }
 
@@ -238,6 +244,7 @@
 
   function logout() {
     Store.remove(SESSION_KEY);
+    sessionChanged();
   }
 
   /* ------------------------------------------------------------ 游客登录
@@ -411,9 +418,12 @@
 
     Store.remove('todos:' + record.key);
     Store.remove('avatar:' + record.key);
+    Store.remove('voiceArchive:' + record.key);
+    Store.remove('voiceCorrectionHistory:' + record.key);
 
     var session = Store.read(SESSION_KEY, null);
     if (session && session.key === record.key) Store.remove(SESSION_KEY);
+    sessionChanged(record.key);
 
     return { ok: true, name: record.name, key: record.key };
   }
