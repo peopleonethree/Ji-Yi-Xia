@@ -7862,6 +7862,14 @@
       }
     }
     subject = subject.replace(/^[\s，,、：:]+/, '').replace(VOICE_TODO_INTRO, '');
+    // 只在有明确收件人的短句中处理「即／寄」误听及口语把字句。
+    var parcel = /^(?:即快递给(.+)|给(.+?)即快递[。！？]?|把(快递|包裹|文件|资料|材料)(寄|发|交|送)给(.+))$/.exec(subject);
+    if (parcel) {
+      var recipient = parcel[1] || parcel[2] || parcel[5];
+      if (voiceTodoPeople(recipient, known).length) {
+        subject = (parcel[4] || '寄') + (parcel[3] || '快递') + '给' + recipient;
+      }
+    }
     var detail = voiceTodoPeopleAtStart(subject, known);
     if (!detail.people.length) detail = voiceTodoPeopleAfterPlace(subject, known) || detail;
     var to = /^(.*)给([^给]+)$/.exec(detail.text);
@@ -7887,7 +7895,7 @@
   }
 
   function splitVoiceTodo(text, now, known) {
-    var cuts = /[，,。；;！？!?]\s*(?:另外|此外|还有|接着|然后|并且)?\s*|(?:另外|此外|还有|接着|然后|并且)\s*|(?=大后天|后天|明天|今天|今晚|明早|明晚|(?:下下|下|本|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}\s*月\s*\d{1,2}\s*[号日])/g;
+    var cuts = /[，,。；;！？!?]\s*(?:(?:另外|此外|还有|接着|然后|并且)\s*[，,：:]?\s*)?|(?:另外|此外|还有|接着|然后|并且)\s*[，,：:]?\s*|(?=大后天|后天|明天|今天|今晚|明早|明晚|(?:下下|下|本|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}\s*月\s*\d{1,2}\s*[号日])/g;
     var clauses = [];
     var start = 0;
     for (var mark of text.matchAll(cuts)) {
@@ -7960,7 +7968,18 @@
     var clauses = splitVoiceTodo(text, now, known);
     var multiple = clauses.length > 1;
     var todos = clauses.map(function (clause) {
-      var detail = multiple ? voiceTodoContext(clause, now, known) : voiceTodoTime(clause, now) || {};
+      var detail = multiple ? voiceTodoContext(clause, now, known) : voiceTodoTime(clause, now);
+      if (!detail) {
+        // 后半句无法安全拆出时保留原文，但明确属于前半句的提醒仍然有效。
+        var join = /(?:[，,。；;]\s*)?(?:另外|此外|还有|接着|然后|并且)\s*[，,：:]?\s*/.exec(clause);
+        if (join && VOICE_TODO_SPOKEN_DATE.test(clause.slice(join.index + join[0].length))) {
+          var first = voiceTodoContext(clause.slice(0, join.index), now, known);
+          if (first.dueAt && isVoiceTodoAction(clause.slice(0, join.index), first.text, now)) {
+            detail = { dueAt: first.dueAt };
+          }
+        }
+        detail = detail || {};
+      }
       return createTodoRecord(detail.text || clause, {
         dueAt: detail.dueAt && detail.dueAt > Date.now() ? detail.dueAt : null,
         place: detail.place || voiceTodoPlace(clause), people: detail.people, plannedDay: detail.plannedDay,

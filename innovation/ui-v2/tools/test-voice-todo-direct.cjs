@@ -28,6 +28,35 @@ const splitBoundaries = [
   ['preserves a clock range without scheduling a reminder', '下午三点到四点开会，另外寄快递', ['下午三点到四点开会', '寄快递']],
   ['leaves the end of a four-digit time range unscheduled', '在1530时到四点开会', ['在1530时到四点开会']]
 ];
+
+for (const tail of ['周五即快递给李四', '周五给李四即快递', '周五把快递寄给李四']) {
+  test('splits a parcel task and keeps its original voice text: ' + tail, async t => {
+    const app = await make(t);
+    app.w.Date.now = () => +new Date(2026, 11, 7, 9);
+    recognize(app, '今天下午六点去青岛西站接人，另外' + tail);
+    app.$('voice-to-todo').click();
+    const rows = stored(app);
+    assert.deepEqual(Array.from(rows, row => row.text), ['去青岛西站接人', '寄快递']);
+    assert.equal(rows[0].dueAt, +new Date(2026, 11, 7, 18));
+    assert.equal(rows[0].place, '青岛西站');
+    assert.equal(rows[1].plannedDay, +new Date(2026, 11, 11));
+    assert.equal(rows[1].dueAt, null);
+    assert.deepEqual(Array.from(rows[1].people), ['李四']);
+    assert.equal(rows[1].sourceText, tail);
+  });
+}
+
+test('keeps the first exact reminder when the other dated clause lacks an action', async t => {
+  const app = await make(t);
+  app.w.Date.now = () => +new Date(2026, 11, 7, 9);
+  const text = '今天下午六点去青岛西站接人，另外周五李四的快递';
+  recognize(app, text);
+  app.$('voice-to-todo').click();
+  const rows = stored(app);
+  assert.deepEqual(Array.from(rows, row => row.text), [text]);
+  assert.equal(rows[0].dueAt, +new Date(2026, 11, 7, 18));
+});
+
 for (const [name, input, titles, timed] of splitBoundaries) {
   test(name, async (t) => {
     const app = await make(t);
