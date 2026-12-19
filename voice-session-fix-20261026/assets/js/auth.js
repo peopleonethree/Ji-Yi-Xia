@@ -169,7 +169,7 @@
 
       var users = loadUsers();
       var key = name.toLowerCase();
-      if (users[key]) {
+      if (users[key] || findRecord(name)) {
         return resolve({ ok: false, error: '该用户名已被注册，请直接登录' });
       }
 
@@ -178,6 +178,12 @@
 
       derive(algo, password, salt).then(
         function (hash) {
+          users = loadUsers();
+          if (users[key] || findRecord(name)) return resolve({ ok: false, error: '该用户名已被注册，请直接登录' });
+          // 旧版本可能仅删除了账号行。未确认归属的数据保留原位，新账号使用独立空间。
+          if (hasPrivateData(key)) {
+            do { key = 'uid-' + randomSalt(); } while (users[key]);
+          }
           users[key] = {
             name: name,
             key: key,
@@ -209,9 +215,10 @@
       if (!name) return resolve({ ok: false, error: '请输入用户名' });
       if (!password) return resolve({ ok: false, error: '请输入密码' });
 
-      var users = loadUsers();
-      var record = users[name.toLowerCase()];
-      if (!record) return resolve({ ok: false, error: '用户名或密码不正确' });
+      var record = findRecord(name);
+      if (!record || record.guest || String(record.name).toLowerCase() !== name.toLowerCase()) {
+        return resolve({ ok: false, error: '用户名或密码不正确' });
+      }
 
       derive(record.algo || 'pbkdf2', password, record.salt).then(
         function (hash) {
@@ -406,23 +413,68 @@
   /* -------------------------------------------------------------- 注销账号 */
 
   /** 连账号带数据一起删：账号记录、待办、已办、头像、登录态 */
+  var PRIVATE_KEYS = ['todos:', 'avatar:', 'voiceArchive:', 'voiceCorrectionHistory:',
+    'memo:', 'derived:', 'message-vocabulary:v1:', 'message-directory:v1:',
+    'message-recording-draft:v1:'];
+
+  function hasDatabase() {
+    var host = global.AndroidHost;
+    return !!(host && (host.dbReady || host.dbExec || host.dbQuery));
+  }
+
+  function sqlEmpty(key) {
+    var result = global.Db.query('SELECT (SELECT COUNT(*) FROM memo WHERE userId=?) + ' +
+      '(SELECT COUNT(*) FROM derived WHERE userId=?) AS remaining', [key, key]);
+    return !!(result && result.rows && result.rows.length === 1 && String(result.rows[0][0]) === '0');
+  }
+
+  function hasPrivateData(key) {
+    try {
+      if (PRIVATE_KEYS.some(function (prefix) {
+        return global.localStorage.getItem('today-todo:v1:' + prefix + key) !== null;
+      })) return true;
+      return hasDatabase() && (!global.SqlRepo || !global.SqlRepo.available() || !sqlEmpty(key));
+    } catch (err) { return true; }
+  }
+
+  function clearPrivateData(record) {
+    var key = record.key;
+    try {
+      if (hasDatabase()) {
+        if (!global.SqlRepo || !global.SqlRepo.available()) return false;
+        var db = global.Db;
+        // 索引只有 memoId，必须在删除笔记前按归属清理，包括已软删除的笔记。
+        var scope = ' FROM memo_index WHERE memoId IN (SELECT id FROM memo WHERE userId=?)';
+        if (!db.exec('DELETE' + scope, [key])) return false;
+        var check = db.query('SELECT COUNT(*)' + scope, [key]);
+        if (!check || String(check.rows[0][0]) !== '0') return false;
+        if (!db.exec('DELETE FROM derived WHERE userId=?', [key]) ||
+            !db.exec('DELETE FROM memo WHERE userId=?', [key]) || !sqlEmpty(key)) return false;
+      }
+      var keys = PRIVATE_KEYS.map(function (prefix) { return prefix + key; });
+      if (String(Store.read('lastName', '')).toLowerCase() === record.name.toLowerCase()) keys.push('lastName');
+      var session = Store.read(SESSION_KEY, null);
+      if (session && session.key === key) keys.push(SESSION_KEY);
+      return keys.every(function (name) {
+        Store.remove(name);
+        return global.localStorage.getItem('today-todo:v1:' + name) === null;
+      });
+    } catch (err) { return false; }
+  }
+
   function deleteAccount(rawName) {
     var record = findRecord(rawName);
     if (!record) return { ok: false, error: '这台设备上没有这个账号' };
 
     var users = loadUsers();
+    if (!record.key || !users[record.key] || !clearPrivateData(record)) {
+      return { ok: false, error: '清理未完成，部分数据可能已删除。账号仍保留，请重试注销。' };
+    }
     delete users[record.key];
     if (!Store.write(USERS_KEY, users)) {
-      return { ok: false, error: '本机存储不可用，账号没有删除' };
+      return { ok: false, error: '数据已清理，账号记录未删除，请重试注销。' };
     }
 
-    Store.remove('todos:' + record.key);
-    Store.remove('avatar:' + record.key);
-    Store.remove('voiceArchive:' + record.key);
-    Store.remove('voiceCorrectionHistory:' + record.key);
-
-    var session = Store.read(SESSION_KEY, null);
-    if (session && session.key === record.key) Store.remove(SESSION_KEY);
     sessionChanged(record.key);
 
     return { ok: true, name: record.name, key: record.key };
