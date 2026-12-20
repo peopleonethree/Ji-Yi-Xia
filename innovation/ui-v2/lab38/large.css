@@ -1,0 +1,18 @@
+
+#todo-list .todo-block, #todo-list .todo-block > ul {
+  list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:inherit;
+}
+[data-todo-mode="list"] #todo-list .todo-block + .todo-block { border-top:1px solid var(--line) }
+
+/* Keep every row addressable. Skip offscreen descendants only on long lists. */
+@supports (content-visibility: auto) and (contain-intrinsic-height: auto 80px) {
+  #todo-list.long-list > .todo-block {
+    content-visibility:auto;
+    contain-intrinsic-height:auto calc(var(--row-count) * 80px);
+  }
+  #archive-list.long-list > .arc,
+  #memo-list.long-list > .memo {
+    content-visibility: auto;
+    contain-intrinsic-height: auto 80px;
+  }
+}
