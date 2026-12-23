@@ -26,6 +26,7 @@
 - `apply_changes.py`：从 lab48 输出资产生成 lab49 的 `assets/js/app.js`、`assets/styles.css` 的补丁脚本（唯一源码改动生成器）。
 - `app-lab48-to-lab49.patch`、`styles-lab48-to-lab49.patch`：生成的 unified diff。
 - `build_lab49.py`：从已签名 lab48 APK 重新打包、改 manifest 为 `1.0.68-lab49` code132、zipalign/apksigner 签名并逐项校验未改条目 CRC。
+- `build_formal.py`：把已验收的 lab49 运行时转为正式包。基于 lab49 APK 还原包名常量到 `com.todaytodo.app`（Manifest/资源/相关dex，重算dex校验），正式版本 `1.0.68-ui16` code90、label「记一下」；用原生产 keystore（别名 todaytodo）签名并校验证书 `208d51e3…0d1be0`。产出 `G:/About/output/jiyixia-ui16-release/Ji-Yi-Xia-v1.0.68-ui16.apk`。
 - `test.cjs`：新增 4 项 jsdom 回归：观察误听候选覆盖、负例保持、误删防抖/Undo/通知重同步、修复后解析。运行方式：
 
 ```powershell
@@ -41,4 +42,4 @@ node --test test.cjs
 - smoke exit0；burst 四档各20批/1000循环全部 complete / pass1 fail0 / exit0；3000档 elapsed 346.79s，未再出现60秒误中断。
 - 真机 `com.todaytodo.lab` 保留数据覆盖安装成功。实机验证同坐标双击仅删除一条、顶部可见撤销条可恢复；测试用合成待办全部清理，未改用户原待办。
 - 构建产物：`G:/About/output/lab49/Ji-Yi-Xia-lab49.apk`，659,742,075字节，SHA-256 `72df31d13143bc1db143a6c079d73c42495842cddda39d838920bdc442506eef`，debug签名证书SHA-256 `d280e8fb…54ece`。
-- 未运行 lab49 完整四小时长稳，不宣称关闭 lab48-D05 排查信号；仅测试版，未发布正式版。
+- 未运行 lab49 完整四小时长稳，不宣称关闭 lab48-D05 排查信号；该风险说明保留在 lab49 测试记录中。正式包 ui16 已完成同签名覆盖安装并保留用户原数据，发布资产与摘要以 GitHub Release `v1.0.68-ui16` 为准。
