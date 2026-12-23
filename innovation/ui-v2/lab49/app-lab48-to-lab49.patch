@@ -1,0 +1,175 @@
+--- lab48
++++ lab49
+@@ -114,12 +114,14 @@
+     var text = String(message == null ? '' : message);
+     /* 报错信息可能带一长串服务端原文，长到把整屏糊住就失去意义了 */
+     if (text.length > 60) text = text.slice(0, 58) + '…';
+     el.toast.textContent = text;
++    el.toast.classList.remove('has-action');
+     el.toast.classList.add('is-show');
+     if (toastTimer) global.clearTimeout(toastTimer);
+     toastTimer = global.setTimeout(function () {
+       el.toast.classList.remove('is-show');
++      el.toast.classList.remove('has-action');
+     }, TOAST_DURATION);
+   }
+ 
+   /* ------------------------------------------------------------ 时间格式化 */
+@@ -2316,12 +2318,51 @@
+       refreshItem(current);
+     });
+   }
+ 
++var lastTodoDeleteAt = 0;
++  function offerTodoDeleteUndo(todo, user, index) {
++    if (!el.toast) return;
++    var undo = document.createElement('button');
++    undo.type = 'button';
++    undo.id = 'todo-delete-undo';
++    undo.textContent = '撤销';
++    undo.setAttribute('aria-label', '撤销删除');
++    undo.addEventListener('click', function () {
++      if (!state.user || state.user.key !== user || findTodo(todo.id)) return;
++      var at = Math.max(0, Math.min(index, state.todos.length));
++      state.todos.splice(at, 0, todo);
++      if (!saveTodos()) {
++        state.todos = state.todos.filter(function (x) { return x.id !== todo.id; });
++        renderList();
++        toast('撤销失败，请重试');
++        return;
++      }
++      renderList();
++      renderArchive();
++      renderSummary();
++      undo.remove();
++      toast('已撤销删除');
++    });
++    el.toast.appendChild(undo);
++    el.toast.classList.add('has-action');
++    global.clearTimeout(toastTimer);
++    toastTimer = global.setTimeout(function () {
++      undo.remove();
++      el.toast.classList.remove('is-show');
++      el.toast.classList.remove('has-action');
++    }, 6500);
++  }
++
+   function deleteTodo(id) {
++    var now = Date.now();
++    /* 列表重排时，上一击后的同坐标第二击可能落到下一条。700ms 内不连续删除不同条目。 */
++    if (now - lastTodoDeleteAt < 700) return;
+     var todo = findTodo(id);
+     if (!todo) return;
+-
++    lastTodoDeleteAt = now;
++    var user = state.user && state.user.key;
++    var index = state.todos.indexOf(todo);
+     var previous = state.todos.slice();
+     state.todos = state.todos.filter(function (item) {
+       return item.id !== id;
+     });
+@@ -2348,11 +2389,12 @@
+     } else {
+       renderList();
+     }
+     toast('已删除「' + truncate(todo.text, 14) + '」');
+-  }
+-
+-  function setDueAt(id, dueAt, fuzzy) {
++    offerTodoDeleteUndo(todo, user, index);
++  }
++
++    function setDueAt(id, dueAt, fuzzy) {
+     var todo = findTodo(id);
+     if (!todo) return;
+ 
+     var slot = fuzzySlot(fuzzy);
+@@ -8330,23 +8372,29 @@
+   }
+ 
+   function reviewOptions(text) {
+     var list = [];
+-    function offer(i, from, to) {
++    function offer(i, from, to, label) {
+       if (from !== to && list.length < 16 && !list.some(x => x.i === i && x.to === to))
+-        list.push({i:i, from:from, to:to});
+-    }
++        list.push({i:i, from:from, to:to, label:label||''});
++    }
++    /* 只清理明显口语填充，不猜语义；点选才生效，原文保留直到用户点击。 */
++    var lead = /^(?:嗯+|啊+|呃+|额+|唔+)[\s，,。…]*/.exec(text);
++    if (lead && lead[0].length >= 2) offer(0, lead[0], '', '去掉开头“嗯嗯…”');
++    var trail = /(?:\s+(?:你|啊|呀|吧|呢)|(?:啊|呀|吧|呢))[。.!！]?\s*$/.exec(text);
++    if (trail && /(?:[七即既记集急寝挤祭]快递|寄快递|几块儿?地)\s*$/.test(text.slice(0, trail.index))) offer(trail.index, trail[0], '', '去掉末尾语气词');
+     var clipped = /^([一二三四五六日天])(?=(?:我?帮|给|去|要|寄|开会|到|联系))/.exec(text);
+     if (clipped && clipped[1] !== '天') offer(0, clipped[1], '周' + clipped[1]);
+     if (/^天(?:上午|下午|早上|晚上|中午)/.test(text)) {
+       offer(0,'天','今天'); offer(0,'天','明天');
+     }
+-    for (var place of text.matchAll(/(?:去|到|在|前往)(清道西干|青岛西干|青岛西赣|清岛西站|清道西站|青岛交东国际机场|交东机场|大型机场)(?=接人|接机|送人|乘车|坐车|赶车|[，。]|$)/g)) {
+-      var target = place[1].includes('西') ? '青岛西站' : place[1].replace('交东','胶东').replace('大型','大兴');
++    for (var place of text.matchAll(/(?:去|到|在|前往)(清道西干|青岛西干|青岛西赣|清岛西站|清道西站|青岛交东国际机场|交东机场|大型机场|打兴机场|大兴机杨|大兴机厂|青岛西干站)(?=接人|接机|送人|乘车|坐车|赶车|[，。]|$)/g)) {
++      var target = place[1].includes('西') ? '青岛西站' : place[1].replace('交东','胶东').replace('大型','大兴').replace('打兴','大兴').replace('机杨','机场').replace('机厂','机场');
+       offer(place.index+place[0].length-place[1].length,place[1],target);
+     }
+-    for (var action of text.matchAll(/(?:[七即既记集急寝挤]快递|[即既]快地|几块地)(?=\s*(?:给|[，。？！,!?]|另外|还有|$))/g)) {
++    for (var action of text.matchAll(/(?:[七即既记集急寝挤祭]快递|[即既]快地|几块地)(?=\s*(?:给|你|啊|呀|吧|呢|[，。？！,!?]|另外|还有|$))/g)) {
+       var before=text.slice(Math.max(0,action.index-12),action.index);
++      /* 保留 lab46/lab48 已验收的“几块地→寄快递”手选能力与真实土地负例护栏；只扩已观察到的动作尾音。 */
+       if (action[0]==='几块地' && ((!/(?:给|帮)\s*[一-鿿]{2,4}\s*$/.test(before) && !/^\s*给\s*[一-鿿]{2,4}(?:[，。！？,!?]|$)/.test(text.slice(action.index+3))) ||
+           /(?:农田|土地|种植|承包|分配|耕地|合同)/.test(text))) continue;
+       offer(action.index,action[0],'寄快递');
+     }
+@@ -8381,14 +8429,23 @@
+       }
+       matches.forEach(function (n) { offer(meeting.index,meeting[0],'和'+n); });
+     }
+ 
+-    for (var m of text.matchAll(/(?:跟|和|与|帮|给|联系|通知)\s*([一-鿿]{2,4}?)(?=\s*(?:开会|寄快递|(?:[七即既记集急寝挤]快递|[即既]快地|几块地)|打电话|[，。？！,!?]|还有|另外|$))/g)) {
++    var aliasNames = {
++      '李信':['李四','李思','李斯'], '礼四':['李四','李思','李斯'],
++      '你司':['李思','李斯','李四'], '里司':['李思','李斯','李四'],
++      '里斯':['李四','李思','李斯']
++    };
++    for (var m of text.matchAll(/(?:跟|和|与|帮|给|联系|通知)\s*([一-鿿]{2,4}?)(?=\s*(?:开会|寄快递|(?:[七即既记集急寝挤祭]快递|[即既]快地|几块儿?地(?:啊|呀|吧|呢)?)|打电话|[，。？！,!?]|还有|另外|你|$))/g)) {
+       var from = m[1];
++      var at = m.index+m[0].length-from.length;
++      if (aliasNames[from]) {
++        aliasNames[from].forEach(function(n){offer(at,from,n);});
++        continue;
++      }
+       if (!table[from[0]]) continue;
+       for (var n of names) {
+-        if (similarName(from,n))
+-          offer(m.index+m[0].length-from.length,from,n);
++        if (similarName(from,n)) offer(at,from,n);
+       }
+     }
+     return list;
+   }
+@@ -8428,9 +8485,9 @@
+       var prev = reviewUndo.before; reviewUndo=null; update(prev);
+     });
+     candidates.forEach(function (c) {
+       var context = text.indexOf(c.from)!==text.lastIndexOf(c.from) ? text.slice(Math.max(0,c.i-2),c.i).trimEnd().slice(-1) : '';
+-      button(context+c.from+' → '+c.to,function () {
++      button(c.label || (context+c.from+' → '+c.to),function () {
+         var next = text.slice(0,c.i)+c.to+text.slice(c.i+c.from.length);
+         reviewUndo={before:text,after:next}; update(next);
+       });
+     });
+@@ -8579,12 +8636,14 @@
+         removeTodosByIds(ids.filter(findTodo), '已撤销添加');
+       }
+     });
+     el.toast.appendChild(undo);
++    el.toast.classList.add('has-action');
+     global.clearTimeout(toastTimer);
+     toastTimer = global.setTimeout(function () {
+       undo.remove();
+       el.toast.classList.remove('is-show');
++      el.toast.classList.remove('has-action');
+     }, 6500);
+   }
+ 
+   /** 把语音结果直接保存为待办，手动新增栏继续保留原草稿。 */

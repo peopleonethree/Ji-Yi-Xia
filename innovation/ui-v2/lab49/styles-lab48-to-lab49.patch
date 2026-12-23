@@ -1,0 +1,50 @@
+--- lab48
++++ lab49
+@@ -5786,4 +5786,47 @@
+   #voice-layer[data-state="review"] #vox-live {height:auto; min-height:0; overflow:visible}
+   #voice-layer[data-state="review"] :is(.vox__quick,.vox__bottom) {flex:none; margin-block:0}
+   #voice-layer[data-state="review"] #lab46-options {max-height:none;overflow:visible}
+ }
++
++
++/* lab49：带撤销的toast固定在顶部安全区，避开系统媒体条/键盘，且不再被3行裁切。
++   待办误删和语音加待办的撤销共用此容器；两者仍是不同回调。 */
++html:root body #toast.has-action {
++  top: calc(var(--safe-top, 0px) + 92px);
++  bottom: auto;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  width: auto;
++  max-width: calc(100vw - 28px);
++  min-height: 52px;
++  box-sizing: border-box;
++  padding: 6px 12px 6px 18px;
++  overflow: visible;
++  -webkit-line-clamp: unset;
++  white-space: normal;
++  z-index: 230;
++}
++html:root body #toast.has-action > button {
++  pointer-events: auto;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  flex: none;
++  min-height: 40px;
++  min-width: 48px;
++  padding: 4px 10px;
++  margin: 0;
++  border: 0;
++  border-radius: 10px;
++  background: transparent;
++  color: #fff;
++  font: inherit;
++  font-weight: 700;
++  line-height: 1.45;
++  text-decoration: underline;
++  cursor: pointer;
++  box-shadow: none;
++}
++html:root body #toast.has-action > button:focus-visible { outline: 2px solid currentColor; }
